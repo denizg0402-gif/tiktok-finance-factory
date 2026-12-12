@@ -20,6 +20,21 @@ FEEDS = [
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), "data", "ideas")
 
+# Nis disi (finans olmayan) haberleri elemek icin. Basligi bu kelimelerden
+# birini icerirse haber atlanir - boylece futbol/dizi/magazin icerigi girmez.
+BLOCKLIST = [
+    "futbol", "maç", "gol", "galatasaray", "fenerbahçe", "beşiktaş",
+    "trabzonspor", "süper lig", "şampiyonlar ligi", "transfer", "teknik direktör",
+    "boks", "ringde", "dizi", "film", "oyuncu", "şarkı", "albüm", "konser",
+    "magazin", "aşk", "sevgili", "evlilik", "boşan", "oyun", "atomic heart",
+    "cinayet", "tutukla", "gözaltı", "kaza", "deprem", "hava durumu",
+]
+
+
+def is_relevant(title: str, summary: str) -> bool:
+    text = f"{title} {summary}".lower()
+    return not any(bad in text for bad in BLOCKLIST)
+
 
 def slugify(text: str) -> str:
     text = re.sub(r"[^\w\s-]", "", text.lower())
@@ -46,6 +61,9 @@ def fetch_all():
             link = getattr(entry, "link", "")
             if not title:
                 continue
+
+            if not is_relevant(title, summary):
+                continue  # nis disi (futbol, dizi, magazin vb.) haberi atla
 
             slug = slugify(title)
             fname = f"{slug}.json"

@@ -29,12 +29,21 @@ async def synthesize(text: str, out_path: str, attempts: int = 3):
     raise last_err
 
 
-def run():
+def run(ids=None):
+    """ids verilirse yalnizca o senaryolar seslendirilir, yoksa tumu."""
     os.makedirs(AUDIO_DIR, exist_ok=True)
-    script_files = sorted(glob.glob(os.path.join(SCRIPTS_DIR, "*.json")))
+
+    if ids is None:
+        script_files = sorted(glob.glob(os.path.join(SCRIPTS_DIR, "*.json")))
+    else:
+        script_files = [
+            os.path.join(SCRIPTS_DIR, f"{sid}.json") for sid in ids
+        ]
 
     produced = 0
     for path in script_files:
+        if not os.path.exists(path):
+            continue
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
 
@@ -42,7 +51,11 @@ def run():
         if os.path.exists(out_path):
             continue
 
-        asyncio.run(synthesize(data["script"], out_path))
+        try:
+            asyncio.run(synthesize(data["script"], out_path))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[hata] {data['id']} seslendirilemedi, atlaniyor: {exc}")
+            continue
         produced += 1
         print(f"Seslendirildi: {data['title']} -> {out_path}")
 

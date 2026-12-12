@@ -104,12 +104,19 @@ def render_one(script_id: str, script_text: str, audio_path: str, out_path: str)
         subprocess.run(cmd, cwd=TMP_DIR, check=True)
 
 
-def run():
+def run(ids=None):
+    """ids verilirse yalnizca o videolar uretilir, yoksa tum sesler islenir."""
     os.makedirs(VIDEOS_DIR, exist_ok=True)
-    audio_files = sorted(glob.glob(os.path.join(AUDIO_DIR, "*.mp3")))
+
+    if ids is None:
+        audio_files = sorted(glob.glob(os.path.join(AUDIO_DIR, "*.mp3")))
+    else:
+        audio_files = [os.path.join(AUDIO_DIR, f"{sid}.mp3") for sid in ids]
 
     produced = 0
     for audio_path in audio_files:
+        if not os.path.exists(audio_path):
+            continue
         script_id = os.path.splitext(os.path.basename(audio_path))[0]
         script_path = os.path.join(SCRIPTS_DIR, f"{script_id}.json")
         out_path = os.path.join(VIDEOS_DIR, f"{script_id}.mp4")
@@ -120,7 +127,11 @@ def run():
         with open(script_path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
 
-        render_one(script_id, data["script"], audio_path, out_path)
+        try:
+            render_one(script_id, data["script"], audio_path, out_path)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[hata] {script_id} render edilemedi, atlaniyor: {exc}")
+            continue
         produced += 1
         print(f"Video uretildi: {data['title']} -> {out_path}")
 

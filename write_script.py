@@ -5,6 +5,7 @@ bir TikTok senaryosuna cevirir. Ucretsiz, API gerektirmez - sablon tabanli.
 import json
 import os
 import glob
+from datetime import datetime, timezone
 
 IDEAS_DIR = os.path.join(os.path.dirname(__file__), "data", "ideas")
 SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "scripts")
@@ -77,6 +78,8 @@ def run():
                     "script": script_text,
                     "caption": caption_text,
                     "source_url": idea.get("source_url"),
+                    "created_at": idea.get("fetched_at")
+                    or datetime.now(timezone.utc).isoformat(),
                 },
                 fh,
                 ensure_ascii=False,

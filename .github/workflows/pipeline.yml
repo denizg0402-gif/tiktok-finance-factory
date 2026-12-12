@@ -2,8 +2,9 @@ name: TikTok Finance Pipeline
 
 on:
   schedule:
-    # Gunde ~8 kez calisir (UTC). Istersen sikligi artirip azaltabilirsin.
-    - cron: "15 */3 * * *"
+    # Gunde 1 kez, 04:15 UTC = 07:15 Istanbul. Sabah videolar hazir olur.
+    # Bir calistirmada en fazla 15 video uretilir (batch.py MAX_PER_RUN).
+    - cron: "15 4 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -39,29 +40,39 @@ jobs:
             echo "has_videos=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Her video icin ayri indirme linki olustur (Release)
+      - name: Gunun tarihini al
+        id: date
+        if: steps.check_videos.outputs.has_videos == 'true'
+        run: echo "today=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Gunluk release olustur (her video ayri indirilebilir)
         if: steps.check_videos.outputs.has_videos == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: videolar-${{ github.run_number }}
-          name: "Yeni videolar - ${{ github.run_number }}"
+          tag_name: videolar-${{ steps.date.outputs.today }}
+          name: "Videolar - ${{ steps.date.outputs.today }}"
           body_path: data/videos/captions.txt
           files: data/videos/*.mp4
           make_latest: true
 
-      - name: Eski video paketlerini (releaseleri) temizle - son 3 tanesi kalsin
+      - name: Eski release'leri temizle - son 7 gun kalsin, bozuk eskiler silinsin
         if: steps.check_videos.outputs.has_videos == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq 'sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
-            | xargs -r -n1 -I{} gh release delete {} --yes --cleanup-tag
+          # Once eski numarali (bozuk yuv444p) release'leri sil
+          gh release list --limit 200 --json tagName \
+            --jq '.[] | select(.tagName | test("^videolar-[0-9]+$")) | .tagName' \
+            | xargs -r -n1 -I{} gh release delete {} --yes --cleanup-tag || true
+          # Sonra gunluk release'lerden son 7'yi birak, gerisini sil
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[7:] | .[].tagName' \
+            | xargs -r -n1 -I{} gh release delete {} --yes --cleanup-tag || true
 
-      - name: Durumu (hangi haberler islendi) geri commit'le
+      - name: Durumu geri commit'le (published.json dahil)
         run: |
           git config user.name "tiktok-finance-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add data/ideas data/scripts data/reports
+          git add data/ideas data/scripts data/reports data/published.json
           git diff --cached --quiet || git commit -m "chore: pipeline durumu guncellendi [skip ci]"
           git push
