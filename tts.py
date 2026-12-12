@@ -15,9 +15,18 @@ AUDIO_DIR = os.path.join(os.path.dirname(__file__), "data", "audio")
 VOICE = "tr-TR-AhmetNeural"  # erkek ses. Kadin icin: tr-TR-EmelNeural
 
 
-async def synthesize(text: str, out_path: str):
-    communicate = edge_tts.Communicate(text, VOICE, rate="+5%")
-    await communicate.save(out_path)
+async def synthesize(text: str, out_path: str, attempts: int = 3):
+    last_err = None
+    for attempt in range(1, attempts + 1):
+        try:
+            communicate = edge_tts.Communicate(text, VOICE, rate="+5%")
+            await communicate.save(out_path)
+            return
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+            print(f"[uyari] TTS denemesi {attempt}/{attempts} basarisiz: {exc}")
+            await asyncio.sleep(3 * attempt)
+    raise last_err
 
 
 def run():
