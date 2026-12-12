@@ -84,9 +84,12 @@ def render_one(script_id: str, script_text: str, audio_path: str, out_path: str)
         "-i", audio_path,
         "-vf", (
             f"subtitles={srt_rel}:force_style='{subtitle_style}',"
-            "fade=t=in:st=0:d=0.5"
+            "fade=t=in:st=0:d=0.5,format=yuv420p"
         ),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        # yuv420p: Android galeri oynaticilari ve TikTok yalnizca bunu oynatir.
+        # Olmadan 'gradients' kaynagi yuv444p uretir ve video hicbir yerde acilmaz.
+        "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k",
         "-shortest",
         os.path.abspath(out_path),
