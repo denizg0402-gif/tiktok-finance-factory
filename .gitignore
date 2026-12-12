@@ -1,0 +1,8 @@
+config.json
+data/audio/
+data/videos/
+data/tmp/
+data/notified.json
+__pycache__/
+*.pyc
+.DS_Store

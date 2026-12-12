@@ -1,0 +1,83 @@
+"""
+Islenmemis haber fikirlerini (data/ideas/*.json, used=false) kisa, carpici
+bir TikTok senaryosuna cevirir. Ucretsiz, API gerektirmez - sablon tabanli.
+"""
+import json
+import os
+import glob
+
+IDEAS_DIR = os.path.join(os.path.dirname(__file__), "data", "ideas")
+SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "scripts")
+
+HOOKS = [
+    "Bu hikayeyi duyunca gözlerine inanamayacaksın:",
+    "Kimse bunun olacağını tahmin etmemişti:",
+    "Bu şirkete ne olduğunu biliyor musun?",
+    "3 dakikada anlatıyorum, finans dünyasının konuştuğu olay:",
+]
+
+
+def pick_hook(index: int) -> str:
+    return HOOKS[index % len(HOOKS)]
+
+
+def build_script(idea: dict, index: int) -> str:
+    hook = pick_hook(index)
+    title = idea["title"].strip()
+    summary = idea.get("summary", "").strip()
+    # Basit HTML/etiket temizliği
+    for tag in ("<p>", "</p>", "<br>", "<br/>"):
+        summary = summary.replace(tag, " ")
+
+    body = summary if summary else title
+    if len(body) > 500:
+        body = body[:500].rsplit(" ", 1)[0] + "..."
+
+    script = (
+        f"{hook}\n\n"
+        f"{title}.\n\n"
+        f"{body}\n\n"
+        f"Sen olsan bu durumda ne yapardın? Yorumlarda konuşalım. "
+        f"Böyle içerikler için takip etmeyi unutma."
+    )
+    return script
+
+
+def run():
+    os.makedirs(SCRIPTS_DIR, exist_ok=True)
+    idea_files = sorted(glob.glob(os.path.join(IDEAS_DIR, "*.json")))
+
+    produced = 0
+    for index, path in enumerate(idea_files):
+        with open(path, "r", encoding="utf-8") as fh:
+            idea = json.load(fh)
+
+        if idea.get("used"):
+            continue
+
+        script_text = build_script(idea, index)
+        out_path = os.path.join(SCRIPTS_DIR, f"{idea['id']}.json")
+        with open(out_path, "w", encoding="utf-8") as fh:
+            json.dump(
+                {
+                    "id": idea["id"],
+                    "title": idea["title"],
+                    "script": script_text,
+                    "source_url": idea.get("source_url"),
+                },
+                fh,
+                ensure_ascii=False,
+                indent=2,
+            )
+
+        idea["used"] = True
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(idea, fh, ensure_ascii=False, indent=2)
+
+        produced += 1
+
+    print(f"{produced} yeni senaryo uretildi -> {SCRIPTS_DIR}")
+
+
+if __name__ == "__main__":
+    run()

@@ -1,0 +1,53 @@
+name: TikTok Finance Pipeline
+
+on:
+  schedule:
+    # Gunde ~8 kez calisir (UTC). Istersen sikligi artirip azaltabilirsin.
+    - cron: "15 */3 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: ffmpeg kur
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Bagimliliklari kur
+        run: pip install -r requirements.txt
+
+      - name: Telegram ayarini olustur
+        run: |
+          cat > config.json <<EOF
+          {
+            "telegram_bot_token": "${{ secrets.TELEGRAM_BOT_TOKEN }}",
+            "telegram_chat_id": "${{ secrets.TELEGRAM_CHAT_ID }}"
+          }
+          EOF
+
+      - name: Pipeline'i calistir
+        run: python pipeline.py
+
+      - name: Uretilen videolari artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: videos-${{ github.run_id }}
+          path: data/videos/*.mp4
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Durumu (hangi haberler islendi) geri commit'le
+        run: |
+          git config user.name "tiktok-finance-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/ideas data/scripts
+          git diff --cached --quiet || git commit -m "chore: pipeline durumu guncellendi [skip ci]"
+          git push
