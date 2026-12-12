@@ -45,28 +45,31 @@ jobs:
         if: steps.check_videos.outputs.has_videos == 'true'
         run: echo "today=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
-      - name: Gunluk release olustur (her video ayri indirilebilir)
+      - name: Release olustur (her calistirma kendi benzersiz release'i)
         if: steps.check_videos.outputs.has_videos == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: videolar-${{ steps.date.outputs.today }}
+          # Benzersiz etiket (run numarasi) - ayni gun birden fazla calistirmada
+          # bile cakisma/kayip olmaz. Baslikta tarih gorunur.
+          tag_name: videolar-run-${{ github.run_number }}
           name: "Videolar - ${{ steps.date.outputs.today }}"
           body_path: data/videos/captions.txt
           files: data/videos/*.mp4
           make_latest: true
 
-      - name: Eski release'leri temizle - son 7 gun kalsin, bozuk eskiler silinsin
+      - name: Eski/bozuk release'leri temizle, son 7'yi birak
         if: steps.check_videos.outputs.has_videos == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Once eski numarali (bozuk yuv444p) release'leri sil
+          # 'videolar-run-' ile baslamayan tum eski release'leri sil
+          # (eski numarali bozuk yuv444p ve eski tarih etiketli bozuk olanlar)
           gh release list --limit 200 --json tagName \
-            --jq '.[] | select(.tagName | test("^videolar-[0-9]+$")) | .tagName' \
+            --jq '.[] | select(.tagName | startswith("videolar-run-") | not) | .tagName' \
             | xargs -r -n1 -I{} gh release delete {} --yes --cleanup-tag || true
-          # Sonra gunluk release'lerden son 7'yi birak, gerisini sil
+          # run- release'lerinden son 7'yi birak, gerisini sil
           gh release list --limit 200 --json tagName,createdAt \
-            --jq 'sort_by(.createdAt) | reverse | .[7:] | .[].tagName' \
+            --jq '[.[] | select(.tagName | startswith("videolar-run-"))] | sort_by(.createdAt) | reverse | .[7:] | .[].tagName' \
             | xargs -r -n1 -I{} gh release delete {} --yes --cleanup-tag || true
 
       - name: Durumu geri commit'le (published.json dahil)
