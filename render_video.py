@@ -72,10 +72,12 @@ def render_one(script_id: str, script_text: str, audio_path: str, out_path: str)
         f"gradients=s={WIDTH}x{HEIGHT}:d={duration}:rate=30:"
         "c0=0x0b1f3a:c1=0x14325c:x0=0:y0=0:x1={}:y1={}".format(WIDTH, HEIGHT)
     )
+    # FontSize=14: ASS script birimindedir (1920'ye olceklenince ~90px), uzun
+    # Turkce kelimeler satira sigar ve ekrandan tasmaz. Alignment=5 = ortali.
     subtitle_style = (
-        "FontName=Arial,FontSize=26,Bold=1,PrimaryColour=&H00FFFFFF,"
-        "OutlineColour=&H00000000,BorderStyle=3,Outline=3,Shadow=1,"
-        "Alignment=10,MarginL=60,MarginR=60"
+        "FontName=Arial,FontSize=14,Bold=1,PrimaryColour=&H00FFFFFF,"
+        "OutlineColour=&H00000000,BackColour=&H99000000,BorderStyle=3,"
+        "Outline=6,Shadow=0,Alignment=5,MarginL=60,MarginR=60"
     )
 
     cmd = [
