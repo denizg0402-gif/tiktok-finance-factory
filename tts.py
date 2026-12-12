@@ -15,12 +15,27 @@ AUDIO_DIR = os.path.join(os.path.dirname(__file__), "data", "audio")
 VOICE = "tr-TR-AhmetNeural"  # erkek ses. Kadin icin: tr-TR-EmelNeural
 
 
-async def synthesize(text: str, out_path: str, attempts: int = 3):
+async def synthesize(text: str, out_path: str, words_path: str, attempts: int = 3):
+    """Sesi uretir VE kelime kelime zamanlama bilgisini (karaoke altyazi icin)
+    words_path'e JSON olarak kaydeder."""
     last_err = None
     for attempt in range(1, attempts + 1):
         try:
             communicate = edge_tts.Communicate(text, VOICE, rate="+5%")
-            await communicate.save(out_path)
+            words = []
+            with open(out_path, "wb") as af:
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        af.write(chunk["data"])
+                    elif chunk["type"] == "WordBoundary":
+                        # offset/duration 100ns biriminde -> saniye
+                        words.append({
+                            "w": chunk["text"],
+                            "start": chunk["offset"] / 1e7,
+                            "dur": chunk["duration"] / 1e7,
+                        })
+            with open(words_path, "w", encoding="utf-8") as wf:
+                json.dump(words, wf, ensure_ascii=False)
             return
         except Exception as exc:  # noqa: BLE001
             last_err = exc
@@ -48,11 +63,12 @@ def run(ids=None):
             data = json.load(fh)
 
         out_path = os.path.join(AUDIO_DIR, f"{data['id']}.mp3")
+        words_path = os.path.join(AUDIO_DIR, f"{data['id']}.words.json")
         if os.path.exists(out_path):
             continue
 
         try:
-            asyncio.run(synthesize(data["script"], out_path))
+            asyncio.run(synthesize(data["script"], out_path, words_path))
         except Exception as exc:  # noqa: BLE001
             print(f"[hata] {data['id']} seslendirilemedi, atlaniyor: {exc}")
             continue

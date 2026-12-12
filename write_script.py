@@ -5,6 +5,8 @@ bir TikTok senaryosuna cevirir. Ucretsiz, API gerektirmez - sablon tabanli.
 import json
 import os
 import glob
+import re
+import html
 from datetime import datetime, timezone
 
 IDEAS_DIR = os.path.join(os.path.dirname(__file__), "data", "ideas")
@@ -27,19 +29,26 @@ BASE_HASHTAGS = "#finans #ekonomi #para #yatirim #sirket #keşfet"
 
 def build_caption(title: str) -> str:
     """TikTok'a yapıştırmaya hazır başlık + hashtag metni üretir."""
-    short_title = title.strip()
+    short_title = clean_text(title)
     if len(short_title) > 100:
         short_title = short_title[:100].rsplit(" ", 1)[0] + "..."
     return f"{short_title} 👀\n\n{BASE_HASHTAGS}"
 
 
+def clean_text(s: str) -> str:
+    """Tum HTML etiketlerini, varliklari ve artiklari temizler."""
+    s = re.sub(r"<[^>]+>", " ", s)          # tum HTML etiketleri
+    s = html.unescape(s)                      # &amp; &quot; vb.
+    s = re.sub(r"https?://\S+", "", s)        # URL'ler
+    s = s.replace("/>", " ").replace("<", " ").replace(">", " ")
+    s = re.sub(r"\s+", " ", s)                # fazla bosluk
+    return s.strip()
+
+
 def build_script(idea: dict, index: int) -> str:
     hook = pick_hook(index)
-    title = idea["title"].strip()
-    summary = idea.get("summary", "").strip()
-    # Basit HTML/etiket temizliği
-    for tag in ("<p>", "</p>", "<br>", "<br/>"):
-        summary = summary.replace(tag, " ")
+    title = clean_text(idea["title"])
+    summary = clean_text(idea.get("summary", ""))
 
     body = summary if summary else title
     if len(body) > 500:
