@@ -27,9 +27,9 @@ fetch_news.py  -->  write_script.py  -->  tts.py  -->  render_video.py  -->  (ma
 5. **TikTok'a yükleme** — TikTok'un normal kullanıcı hesapları için açık bir "video yükle" API'si
    yoktur (YouTube'un aksine). Resmi "Content Posting API" sadece onaylı uygulamalarda doğrudan
    yayınlayabiliyor; onaysız uygulamalarda video sadece taslak olarak düşüyor. Bu yüzden bu aşama
-   şimdilik **yarı-otomatik**: video hazır olunca bir Telegram mesajıyla haber verilir, tek dokunuşla
-   TikTok'a yüklersin. İleride, hesabın gerçek geçmişi oluşunca tam otomasyona (tarayıcı otomasyonu
-   ile) geçilebilir — ama bu risklidir (hesap askıya alınabilir), o yüzden önce elle test ediyoruz.
+   şimdilik **yarı-otomatik**: her çalıştırmada GitHub Actions, videoları + hazır başlık/hashtag
+   metinlerini (`captions.txt`) tek bir pakette "Actions" sekmesine koyar. Telefon numarası veya
+   ekstra hesap gerekmez — GitHub'a zaten eriştiğin tarayıcıdan indirip tek tek yüklersin.
 
 ## Kurulum
 
@@ -37,7 +37,8 @@ fetch_news.py  -->  write_script.py  -->  tts.py  -->  render_video.py  -->  (ma
 pip install -r requirements.txt
 ```
 
-`config.json` dosyasını oluşturup Telegram bot token'ını ekle (bildirim almak için).
+Yerelde çalıştırmak istersen başka bir ayara gerek yok. GitHub Actions üzerinde zaten
+otomatik çalışıyor, hiçbir secret/token eklemen gerekmiyor.
 
 ## Çalıştırma
 

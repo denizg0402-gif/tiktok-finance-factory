@@ -24,23 +24,16 @@ jobs:
       - name: Bagimliliklari kur
         run: pip install -r requirements.txt
 
-      - name: Telegram ayarini olustur
-        run: |
-          cat > config.json <<EOF
-          {
-            "telegram_bot_token": "${{ secrets.TELEGRAM_BOT_TOKEN }}",
-            "telegram_chat_id": "${{ secrets.TELEGRAM_CHAT_ID }}"
-          }
-          EOF
-
       - name: Pipeline'i calistir
         run: python pipeline.py
 
-      - name: Uretilen videolari artifact olarak yukle
+      - name: Uretilen videolari + basliklari artifact olarak yukle
         uses: actions/upload-artifact@v4
         with:
-          name: videos-${{ github.run_id }}
-          path: data/videos/*.mp4
+          name: tiktok-paketi-${{ github.run_id }}
+          path: |
+            data/videos/*.mp4
+            data/videos/captions.txt
           if-no-files-found: ignore
           retention-days: 7
 
