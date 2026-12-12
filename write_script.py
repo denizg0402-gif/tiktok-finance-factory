@@ -21,6 +21,17 @@ def pick_hook(index: int) -> str:
     return HOOKS[index % len(HOOKS)]
 
 
+BASE_HASHTAGS = "#finans #ekonomi #para #yatirim #sirket #keşfet"
+
+
+def build_caption(title: str) -> str:
+    """TikTok'a yapıştırmaya hazır başlık + hashtag metni üretir."""
+    short_title = title.strip()
+    if len(short_title) > 100:
+        short_title = short_title[:100].rsplit(" ", 1)[0] + "..."
+    return f"{short_title} 👀\n\n{BASE_HASHTAGS}"
+
+
 def build_script(idea: dict, index: int) -> str:
     hook = pick_hook(index)
     title = idea["title"].strip()
@@ -56,6 +67,7 @@ def run():
             continue
 
         script_text = build_script(idea, index)
+        caption_text = build_caption(idea["title"])
         out_path = os.path.join(SCRIPTS_DIR, f"{idea['id']}.json")
         with open(out_path, "w", encoding="utf-8") as fh:
             json.dump(
@@ -63,6 +75,7 @@ def run():
                     "id": idea["id"],
                     "title": idea["title"],
                     "script": script_text,
+                    "caption": caption_text,
                     "source_url": idea.get("source_url"),
                 },
                 fh,

@@ -9,6 +9,7 @@ import os
 import requests
 
 VIDEOS_DIR = os.path.join(os.path.dirname(__file__), "data", "videos")
+SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "scripts")
 STATE_PATH = os.path.join(os.path.dirname(__file__), "data", "notified.json")
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
 
@@ -60,11 +61,23 @@ def run():
         if vid in notified:
             continue
 
+        script_path = os.path.join(SCRIPTS_DIR, f"{vid}.json")
+        caption = "Yeni TikTok videosu hazır."
+        if os.path.exists(script_path):
+            with open(script_path, "r", encoding="utf-8") as fh:
+                script_data = json.load(fh)
+            ready_caption = script_data.get("caption", "")
+            caption = (
+                "🎬 Yeni video hazır, yüklemeye hazırsın.\n\n"
+                "Aşağıdaki başlığı kopyalayıp TikTok'a yapıştır:\n\n"
+                f"{ready_caption}"
+            )
+
         send_video(
             config["telegram_bot_token"],
             config["telegram_chat_id"],
             video_path,
-            caption="Yeni TikTok videosu hazir. Kontrol edip elle yukleyebilirsin.",
+            caption=caption,
         )
         notified.add(vid)
         sent += 1
