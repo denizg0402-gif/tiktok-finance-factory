@@ -1,4 +1,4 @@
 {
-  "telegram_bot_token": "BURAYA_BOTFATHER_TOKENI",
-  "telegram_chat_id": "BURAYA_CHAT_ID"
+  "my_username": "sirketsirlari",
+  "competitors": ["rakip_hesap1", "rakip_hesap2"]
 }

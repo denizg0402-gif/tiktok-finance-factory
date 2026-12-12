@@ -66,12 +66,16 @@ def render_one(script_id: str, script_text: str, audio_path: str, out_path: str)
     # icin ffmpeg calisma dizinini tmp'ye alip goreli yol veriyoruz.
     srt_rel = os.path.basename(srt_path)
 
-    bg = f"color=c=0x0b1f3a:s={WIDTH}x{HEIGHT}:d={duration}"
-    vf = (
-        f"{bg}[bg];[bg]"
-        f"subtitles={srt_rel}:force_style="
-        "'FontName=Arial,FontSize=20,PrimaryColour=&H00FFFFFF,"
-        "OutlineColour=&H00000000,BorderStyle=3,Outline=2,Alignment=10'"
+    # Hafif hareketli degrade arka plan: iki renk arasinda yavasca kayan bir
+    # gradyan, ffmpeg'in gradients kaynagiyla (ekstra dosya/stok video gerekmez).
+    bg = (
+        f"gradients=s={WIDTH}x{HEIGHT}:d={duration}:rate=30:"
+        "c0=0x0b1f3a:c1=0x14325c:x0=0:y0=0:x1={}:y1={}".format(WIDTH, HEIGHT)
+    )
+    subtitle_style = (
+        "FontName=Arial,FontSize=26,Bold=1,PrimaryColour=&H00FFFFFF,"
+        "OutlineColour=&H00000000,BorderStyle=3,Outline=3,Shadow=1,"
+        "Alignment=10,MarginL=60,MarginR=60"
     )
 
     cmd = [
@@ -79,16 +83,22 @@ def render_one(script_id: str, script_text: str, audio_path: str, out_path: str)
         "-f", "lavfi", "-i", bg,
         "-i", audio_path,
         "-vf", (
-            f"subtitles={srt_rel}:force_style="
-            "'FontName=Arial,FontSize=20,PrimaryColour=&H00FFFFFF,"
-            "OutlineColour=&H00000000,BorderStyle=3,Outline=2,Alignment=10'"
+            f"subtitles={srt_rel}:force_style='{subtitle_style}',"
+            "fade=t=in:st=0:d=0.5"
         ),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
         "-c:a", "aac", "-b:a", "128k",
         "-shortest",
         os.path.abspath(out_path),
     ]
-    subprocess.run(cmd, cwd=TMP_DIR, check=True)
+    try:
+        subprocess.run(cmd, cwd=TMP_DIR, check=True)
+    except subprocess.CalledProcessError:
+        # 'gradients' kaynagi her ffmpeg surumunde olmayabilir; duz renge dus.
+        print("[uyari] Hareketli gradyan basarisiz, duz renge geciliyor")
+        fallback_bg = f"color=c=0x0b1f3a:s={WIDTH}x{HEIGHT}:d={duration}"
+        cmd[cmd.index(bg)] = fallback_bg
+        subprocess.run(cmd, cwd=TMP_DIR, check=True)
 
 
 def run():
