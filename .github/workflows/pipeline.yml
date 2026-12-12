@@ -6,6 +6,9 @@ on:
     - cron: "15 */3 * * *"
   workflow_dispatch: {}
 
+permissions:
+  contents: write
+
 jobs:
   produce:
     runs-on: ubuntu-latest
@@ -27,15 +30,33 @@ jobs:
       - name: Pipeline'i calistir
         run: python pipeline.py
 
-      - name: Uretilen videolari + basliklari artifact olarak yukle
-        uses: actions/upload-artifact@v4
+      - name: Video var mi kontrol et
+        id: check_videos
+        run: |
+          if ls data/videos/*.mp4 >/dev/null 2>&1; then
+            echo "has_videos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_videos=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Her video icin ayri indirme linki olustur (Release)
+        if: steps.check_videos.outputs.has_videos == 'true'
+        uses: softprops/action-gh-release@v2
         with:
-          name: tiktok-paketi-${{ github.run_id }}
-          path: |
-            data/videos/*.mp4
-            data/videos/captions.txt
-          if-no-files-found: ignore
-          retention-days: 7
+          tag_name: videolar-${{ github.run_number }}
+          name: "Yeni videolar - ${{ github.run_number }}"
+          body_path: data/videos/captions.txt
+          files: data/videos/*.mp4
+          make_latest: true
+
+      - name: Eski video paketlerini (releaseleri) temizle - son 3 tanesi kalsin
+        if: steps.check_videos.outputs.has_videos == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
+            | xargs -r -n1 -I{} gh release delete {} --yes --cleanup-tag
 
       - name: Durumu (hangi haberler islendi) geri commit'le
         run: |

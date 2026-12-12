@@ -27,9 +27,17 @@ fetch_news.py  -->  write_script.py  -->  tts.py  -->  render_video.py  -->  (ma
 5. **TikTok'a yükleme** — TikTok'un normal kullanıcı hesapları için açık bir "video yükle" API'si
    yoktur (YouTube'un aksine). Resmi "Content Posting API" sadece onaylı uygulamalarda doğrudan
    yayınlayabiliyor; onaysız uygulamalarda video sadece taslak olarak düşüyor. Bu yüzden bu aşama
-   şimdilik **yarı-otomatik**: her çalıştırmada GitHub Actions, videoları + hazır başlık/hashtag
-   metinlerini (`captions.txt`) tek bir pakette "Actions" sekmesine koyar. Telefon numarası veya
-   ekstra hesap gerekmez — GitHub'a zaten eriştiğin tarayıcıdan indirip tek tek yüklersin.
+   şimdilik **yarı-otomatik**: her çalıştırma sonunda repo'nun **Releases** sayfasında yeni bir
+   "sürüm" oluşur, her video kendi indirme linkiyle ayrı ayrı listelenir, başlık/hashtag metni de
+   o sürümün açıklamasında (release notes) yazılı olur. Telefon numarası veya ekstra hesap gerekmez.
+   Eski sürümler (son 3'ten fazlası) otomatik silinir, GitHub'da yer birikmez.
+
+### Videoları nereden indiririm?
+
+`github.com/<kullanıcı-adın>/tiktok-finance-factory/releases` adresine git. En üstteki
+(en yeni) sürümü aç, altında her video ayrı bir satır olarak listelenir — her birine
+tek tek dokunup indirebilirsin, zip açmana gerek yok. Başlık/hashtag metni de aynı
+sayfada, kopyala-yapıştır yapmaya hazır halde duruyor.
 
 ## Kurulum
 
