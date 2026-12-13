@@ -42,7 +42,12 @@ def _bg_variants():
     return v or [os.path.join(ASSETS_DIR, "bg_loop.mp4")]
 
 
-def _broll_clips():
+def _broll_clips(script_id=None):
+    if script_id:
+        clips = sorted(glob.glob(os.path.join(BROLL_DIR, script_id, "*.mp4")))
+        if clips:
+            return clips
+    # geriye donuk: duz havuz
     return sorted(glob.glob(os.path.join(BROLL_DIR, "*.mp4")))
 
 
@@ -226,14 +231,22 @@ def _overlay_filter(duration, ass_abspath, handle, red_tag):
 
 
 def _audio_filter(duration, has_music):
+    # Sesi dolgunlastir: dusuk-orta sicaklik (180Hz) + varlik/presence (3kHz)
+    # + kompresyon (tokluk/puls) + daha yuksek loudnorm.
+    voice_fx = (
+        "loudnorm=I=-13:TP=-1.0:LRA=10,"
+        "equalizer=f=180:t=q:w=1:g=3,equalizer=f=3000:t=q:w=2:g=3,"
+        "acompressor=threshold=-18dB:ratio=3:attack=5:release=120,"
+        "aresample=44100"
+    )
     if has_music:
         return (
-            "[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[voice];"
-            f"[2:a]volume=0.10,afade=t=in:st=0:d=1,afade=t=out:st={duration-1.5}:d=1.5[bed];"
+            f"[1:a]{voice_fx}[voice];"
+            f"[2:a]volume=0.08,afade=t=in:st=0:d=1,afade=t=out:st={duration-1.5}:d=1.5[bed];"
             "[voice][bed]amix=inputs=2:duration=first:dropout_transition=0,"
             "aresample=44100[a]"
         )
-    return "[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]"
+    return f"[1:a]{voice_fx}[a]"
 
 
 def render_one(script_id, script_text, audio_path, words, title, out_path,
@@ -246,9 +259,9 @@ def render_one(script_id, script_text, audio_path, words, title, out_path,
     ass_path = os.path.join(TMP_DIR, f"{script_id}.ass")
     build_ass(words, script_text, duration, title, handle, ass_path)
 
-    # Kaynak: gercek b-roll havuzu varsa onu, yoksa uretilmis varyantlari kullan
-    broll = _broll_clips()
-    use_broll = len(broll) >= 2
+    # Kaynak: bu videoya ozel (konuya eslesen) b-roll varsa onu, yoksa uretilmis
+    broll = _broll_clips(script_id)
+    use_broll = len(broll) >= 1
     sources = broll if use_broll else _bg_variants()
 
     xfade_d = 0.7

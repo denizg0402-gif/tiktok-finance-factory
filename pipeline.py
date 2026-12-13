@@ -38,9 +38,9 @@ def main():
         print("Islenecek yeni senaryo yok. Pipeline bitti.")
         return
 
-    print("== Gercek goruntu (b-roll) havuzu indiriliyor (anahtar varsa) ==")
+    print("== Konuya ozel gercek goruntu (b-roll) indiriliyor (anahtar varsa) ==")
     try:
-        fetch_broll.run(seed=None)
+        fetch_broll.run(selected)
     except Exception as exc:  # noqa: BLE001
         print(f"[uyari] b-roll indirme basarisiz, uretilmis arka plana dusulecek: {exc}")
 

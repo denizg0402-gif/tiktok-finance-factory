@@ -13,9 +13,9 @@ SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "scripts")
 AUDIO_DIR = os.path.join(os.path.dirname(__file__), "data", "audio")
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
 
-# Haber-spikeri tonu. Kadin: tr-TR-EmelNeural, Erkek: tr-TR-AhmetNeural.
-# config.json 'voice' ile degistirilebilir.
-VOICE = "tr-TR-EmelNeural"
+# Haber-spikeri tonu. Erkek (daha tok/otoriter): tr-TR-AhmetNeural,
+# Kadin: tr-TR-EmelNeural. config.json 'voice' ile degistirilebilir.
+VOICE = "tr-TR-AhmetNeural"
 
 
 def get_voice():
