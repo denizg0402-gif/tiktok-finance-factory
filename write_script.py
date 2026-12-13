@@ -14,33 +14,37 @@ SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "scripts")
 
 import random
 
-# Cok sayida merak uyandiran acilis (hook). Her video farkli hissetsin diye.
+# Haber kanali tarzi, carpici acilislar (spiker tonu).
 HOOKS = [
-    "Bunu kimse konuşmuyor ama çok önemli:",
-    "Kimse bunun olacağını tahmin etmemişti:",
-    "Bu haberi görünce bir daha düşüneceksin:",
-    "Finans dünyası bu olayı konuşuyor:",
-    "Cebindeki paranın değeri bundan etkilenecek:",
-    "Çoğu insan bunu çok geç öğreniyor:",
-    "Dur, bunu kaçırma:",
-    "İşte gündemi sarsan gelişme:",
-    "Bunu bilmeyen kaybediyor:",
-    "Sonu nasıl bitti, tahmin bile edemezsin:",
-    "Herkesin konuştuğu o olay tam olarak şu:",
-    "Bu rakamları görünce şaşıracaksın:",
+    "Gündeme bomba gibi düşen gelişme şu:",
+    "Az önce gelen haber her şeyi değiştirdi:",
+    "Türkiye bu haberi konuşuyor:",
+    "Dikkat, bu gelişme cebinizi doğrudan ilgilendiriyor:",
+    "Ekonomi gündeminde flaş bir gelişme yaşandı:",
+    "Herkesin merak ettiği o haber nihayet geldi:",
+    "Piyasaları hareketlendiren gelişme şu:",
+    "İşte günün en çok konuşulan haberi:",
+    "Bu haberi kaçıranlar sonradan pişman oluyor:",
+    "Son dakikada gelen bilgiye göre:",
+    "Uzmanları bile şaşırtan gelişme açıklandı:",
+    "Milyonları ilgilendiren karar belli oldu:",
 ]
+
+# Kirmizi kategori etiketi (haber kanali gorunumu). Sahte "son dakika"
+# izlenimi vermemek icin notr kategoriler kullaniyoruz.
+TAGS_RED = ["GÜNDEM", "EKONOMİ", "PİYASA", "FİNANS", "HABER"]
 
 # Senaryo iskeletleri - ayni haberi farkli sekilde anlatir.
 STRUCTURES = ["shock", "question", "story", "contrast", "direct"]
 
-# Farkli kapanis (CTA) cumleleri.
+# Haber kanali kapanislari.
 CTAS = [
-    "Sen ne düşünüyorsun? Yorumlara yaz. Daha fazlası için takip et.",
-    "Bunu bir arkadaşına gönder. Takip etmeyi unutma.",
-    "Böyle gündem özetleri için takipte kal.",
-    "Katılıyor musun? Yorumda tartışalım. Takip et, kaçırma.",
-    "Gündemi kaçırmak istemiyorsan takip et.",
-    "Bu işin devamı var; takip et, anlatmaya devam edeceğim.",
+    "Gelişmeleri ilk siz öğrenin, takip edin.",
+    "Gündemi kaçırmamak için takipte kalın.",
+    "Siz ne düşünüyorsunuz? Yorumlarda buluşalım.",
+    "Daha fazla haber için takip edin, paylaşın.",
+    "Bu haberi yakınlarınızla paylaşın, takipte kalın.",
+    "Günün gelişmeleri için bizi takip edin.",
 ]
 
 BASE_TAGS = ["#finans", "#ekonomi", "#para", "#yatirim", "#borsa", "#dolar",
@@ -80,14 +84,14 @@ def build_script(idea: dict, rnd: random.Random) -> str:
         body = body[:480].rsplit(" ", 1)[0] + "..."
 
     if structure == "shock":
-        core = f"{hook}\n\n{title}.\n\nİşte detaylar: {body}"
+        core = f"{hook}\n\n{title}.\n\nPeki detaylar ne? İşte tüm bilinenler: {body}"
     elif structure == "question":
         core = (f"{title}?\n\n{hook}\n\n{body}")
     elif structure == "story":
-        core = (f"Her şey şöyle gelişti.\n\n{title}.\n\n{body}\n\n"
-                f"Ve işler burada ilginçleşiyor.")
+        core = (f"{hook}\n\n{title}.\n\n{body}\n\n"
+                f"Ve gözler şimdi bundan sonra ne olacağına çevrildi.")
     elif structure == "contrast":
-        core = (f"Çoğu kişi bunu fark etmiyor.\n\n{hook}\n\n{title}.\n\n{body}")
+        core = (f"{hook}\n\n{title}.\n\nAslında tablo göründüğünden farklı. {body}")
     else:  # direct
         core = f"{hook}\n\n{title}.\n\n{body}"
 
@@ -110,6 +114,7 @@ def run():
         rnd = random.Random(idea["id"])
         script_text = build_script(idea, rnd)
         caption_text = build_caption(idea["title"], rnd)
+        red_tag = rnd.choice(TAGS_RED)
         out_path = os.path.join(SCRIPTS_DIR, f"{idea['id']}.json")
         with open(out_path, "w", encoding="utf-8") as fh:
             json.dump(
@@ -118,6 +123,7 @@ def run():
                     "title": idea["title"],
                     "script": script_text,
                     "caption": caption_text,
+                    "red_tag": red_tag,
                     "source_url": idea.get("source_url"),
                     "created_at": idea.get("fetched_at")
                     or datetime.now(timezone.utc).isoformat(),

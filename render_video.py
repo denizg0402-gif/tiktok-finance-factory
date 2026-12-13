@@ -85,71 +85,77 @@ def _clean_word(w: str) -> str:
     return w.replace("{", "(").replace("}", ")").replace("\\", "/").strip()
 
 
-# Altyazi vurgu rengi (ASS: &HBBGGRR) - videoya gore secilir, cesitlilik icin.
-ACCENTS = ["&H0000FFFF", "&H00F0E000", "&H0000F060", "&H003CA0FF"]  # sari, camgobegi, yesil, turuncu
+YELLOW = "&H0000FFFF"   # ASS BGR: sari
 
 
-def _header(accent="&H0000FFFF") -> str:
-    # 3 stil: Cap (altyazi), Badge (ust konu basligi), CTA (bitis karti)
+def _header() -> str:
+    # Cap: sari yazi + SIYAH KUTU (BorderStyle=3), konusulan kelime vurgulu.
+    # Badge: ust konu basligi. CTA: bitis karti.
     return (
         "[Script Info]\n"
-        "ScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 2\n\n"
+        "ScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\n\n"
         "[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding\n"
-        # Altyazi: buyuk, vurgulu karaoke
-        f"Style: Cap,Poppins,104,{accent},&H00FFFFFF,&H00000000,&H64000000,"
-        "-1,0,0,0,100,100,0,0,1,8,3,5,80,80,0,1\n"
+        # Altyazi: sari yazi, siyah opak kutu (BorderStyle=3, OutlineColour=siyah)
+        f"Style: Cap,Poppins,82,{YELLOW},&H00FFFFFF,&H00000000,&H00000000,"
+        "-1,0,0,0,100,100,0,0,3,6,0,5,110,110,0,1\n"
         # Konu basligi: ust, beyaz, kutulu
-        "Style: Badge,Poppins,50,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,"
-        "-1,0,0,0,100,100,0,0,3,6,0,8,70,70,150,1\n"
-        # CTA: alt-orta, parlak
-        f"Style: CTA,Poppins,72,{accent},{accent},&H00000000,&HAA000000,"
-        "-1,0,0,0,100,100,0,0,3,8,2,2,80,80,330,1\n\n"
+        "Style: Badge,Poppins,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,"
+        "-1,0,0,0,100,100,0,0,3,6,0,8,70,70,240,1\n"
+        # CTA: alt-orta, sari kutulu
+        f"Style: CTA,Poppins,72,{YELLOW},{YELLOW},&H00000000,&HAA000000,"
+        "-1,0,0,0,100,100,0,0,3,10,2,2,80,80,330,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
         "Effect, Text\n"
     )
 
 
-def _karaoke_lines(words):
-    """2'serli kelime gruplari + pop-in animasyonu."""
-    out = []
+def _karaoke_lines(words, duration):
+    """3'erli kelime gruplari, BOSLUKSUZ zamanlama (tam senkron): her satir bir
+    sonraki satir baslayana kadar ekranda kalir, konusulan kelime vurgulanir."""
+    groups = []
     i = 0
-    pop = r"{\fad(90,50)\fscx72\fscy72\t(0,130,\fscx106\fscy106)\t(130,230,\fscx100\fscy100)}"
     while i < len(words):
         grp = [w for w in words[i:i + 2] if w.get("w", "").strip()]
         i += 2
-        if not grp:
-            continue
+        if grp:
+            groups.append(grp)
+    out = []
+    for j, grp in enumerate(groups):
         start = grp[0]["start"]
-        end = grp[-1]["start"] + max(0.25, grp[-1]["dur"])
-        kara = "".join("{\\k%d}%s " % (int(round(w["dur"] * 100)),
+        # bitis = bir sonraki grubun baslangici (bosluk birakma -> goz takip etsin)
+        if j + 1 < len(groups):
+            end = groups[j + 1][0]["start"]
+        else:
+            end = grp[-1]["start"] + max(0.3, grp[-1]["dur"])
+        end = max(end, start + 0.2)
+        kara = "".join("{\\k%d}%s " % (int(round(max(0.05, w["dur"]) * 100)),
                                        _clean_word(w["w"])) for w in grp).strip()
-        out.append((start, end, pop + kara))
+        out.append((start, end, kara))
     return out
 
 
 def _text_lines(script_text, duration):
     words = script_text.replace("\n", " ").split()
-    groups = [words[i:i + 2] for i in range(0, len(words), 2)] or [["..."]]
+    groups = [words[i:i + 3] for i in range(0, len(words), 3)] or [["..."]]
     per = duration / len(groups)
-    pop = r"{\fad(90,50)\fscx72\fscy72\t(0,130,\fscx106\fscy106)\t(130,230,\fscx100\fscy100)}"
-    return [(k * per, k * per + per, pop + _clean_word(" ".join(g)))
+    return [(k * per, (k + 1) * per, _clean_word(" ".join(g)))
             for k, g in enumerate(groups)]
 
 
-def build_ass(words, script_text, duration, title, handle, out_path, accent="&H0000FFFF"):
-    lines = _karaoke_lines(words) if words else _text_lines(script_text, duration)
+def build_ass(words, script_text, duration, title, handle, out_path):
+    lines = _karaoke_lines(words, duration) if words else _text_lines(script_text, duration)
     badge = _ass_escape(title)
     if len(badge) > 70:
         badge = badge[:70].rsplit(" ", 1)[0] + "…"
     cta_text = "TAKİP ET\\N" + handle
     cta_start = max(0.0, duration - 2.3)
     with open(out_path, "w", encoding="utf-8") as fh:
-        fh.write(_header(accent))
+        fh.write(_header())
         # ust konu basligi tum video boyunca
         fh.write("Dialogue: 0,%s,%s,Badge,,0,0,0,,%s\n" % (_at(0), _at(duration), badge))
         # altyazilar
@@ -201,15 +207,19 @@ def _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd, is_broll=False):
     return ";".join(parts)
 
 
-def _overlay_filter(duration, ass_abspath, handle):
+def _overlay_filter(duration, ass_abspath, handle, red_tag):
     return (
-        f"[bg]drawbox=x=0:y=0:w='iw*t/{duration}':h=12:color=0x33E0FF@0.95:t=fill[pb];"
-        f"[pb]drawbox=x=0:y=ih-150:w=iw:h=76:color=black@0.42:t=fill[tk];"
+        f"[bg]drawbox=x=0:y=0:w='iw*t/{duration}':h=12:color=0xFF3B30@0.95:t=fill[pb];"
+        f"[pb]drawbox=x=0:y=ih-150:w=iw:h=76:color=black@0.45:t=fill[tk];"
         f"[tk]drawtext=fontfile={FONT_FILE}:text='{TICKER}':fontsize=34:"
-        f"fontcolor=0xBFE8FF:y=h-128:x='w-mod(t*170\\,36000)'[tk2];"
+        f"fontcolor=white:y=h-128:x='w-mod(t*170\\,36000)'[tk2];"
+        # kose logosu
         f"[tk2]drawtext=fontfile={FONT_FILE}:text='{handle}':fontsize=36:"
-        f"fontcolor=white@0.82:x=44:y=70:box=1:boxcolor=black@0.25:boxborderw=12[wm];"
-        f"[wm]fade=t=in:st=0:d=0.4,fade=t=out:st={duration-0.4}:d=0.4,"
+        f"fontcolor=white@0.85:x=44:y=66:box=1:boxcolor=black@0.30:boxborderw=12[wm];"
+        # kirmizi haber kategori etiketi (haber kanali gorunumu)
+        f"[wm]drawtext=fontfile={FONT_FILE}:text='{red_tag}':fontsize=42:"
+        f"fontcolor=white:x=44:y=130:box=1:boxcolor=0xFF3B30:boxborderw=16[rt];"
+        f"[rt]fade=t=in:st=0:d=0.4,fade=t=out:st={duration-0.4}:d=0.4,"
         f"format=yuv420p[fx];"
         f"[fx]subtitles={ass_abspath}:fontsdir={FONTS_DIR}[v]"
     )
@@ -226,28 +236,25 @@ def _audio_filter(duration, has_music):
     return "[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]"
 
 
-def render_one(script_id, script_text, audio_path, words, title, out_path):
+def render_one(script_id, script_text, audio_path, words, title, out_path,
+               red_tag="GÜNDEM"):
     os.makedirs(TMP_DIR, exist_ok=True)
     duration = get_duration(audio_path)
     handle = get_handle()
     rnd = random.Random(script_id)  # her videoya ozgu ama sabit cesitlilik
 
-    accent = rnd.choice(ACCENTS)
     ass_path = os.path.join(TMP_DIR, f"{script_id}.ass")
-    build_ass(words, script_text, duration, title, handle, ass_path, accent)
+    build_ass(words, script_text, duration, title, handle, ass_path)
 
     # Kaynak: gercek b-roll havuzu varsa onu, yoksa uretilmis varyantlari kullan
     broll = _broll_clips()
     use_broll = len(broll) >= 2
     sources = broll if use_broll else _bg_variants()
 
-    xfade_d = 0.8
-    if duration >= 16 and len(sources) >= 3:
-        n_scenes = 3
-    elif duration >= 9 and len(sources) >= 2:
-        n_scenes = 2
-    else:
-        n_scenes = 1
+    xfade_d = 0.7
+    # Daha cok sahne = daha cok gorsel degisim (her ~6 sn'de yeni sahne)
+    n_scenes = max(1, min(6, round(duration / 6)))
+    n_scenes = min(n_scenes, max(1, len(sources)))
     scene_len = round((duration + xfade_d * (n_scenes - 1)) / n_scenes, 3)
 
     # Sahneler icin kaynaklari karistir (her video farkli sira/gorsel)
@@ -259,7 +266,7 @@ def render_one(script_id, script_text, audio_path, words, title, out_path):
     music = rnd.choice(tracks) if tracks else None
 
     bg_filter = _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd, is_broll=use_broll)
-    overlay = _overlay_filter(duration, os.path.abspath(ass_path), handle)
+    overlay = _overlay_filter(duration, os.path.abspath(ass_path), handle, red_tag)
     af = _audio_filter(duration, music is not None)
     filter_complex = bg_filter + ";" + overlay + ";" + af
 
@@ -312,7 +319,8 @@ def run(ids=None):
 
         try:
             render_one(script_id, data["script"], audio_path, words,
-                       data.get("title", ""), out_path)
+                       data.get("title", ""), out_path,
+                       red_tag=data.get("red_tag", "GÜNDEM"))
         except Exception as exc:  # noqa: BLE001
             print(f"[hata] {script_id} render edilemedi, atlaniyor: {exc}")
             continue

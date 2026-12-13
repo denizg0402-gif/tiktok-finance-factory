@@ -11,8 +11,23 @@ import edge_tts
 
 SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "scripts")
 AUDIO_DIR = os.path.join(os.path.dirname(__file__), "data", "audio")
+CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
 
-VOICE = "tr-TR-AhmetNeural"  # erkek ses. Kadin icin: tr-TR-EmelNeural
+# Haber-spikeri tonu. Kadin: tr-TR-EmelNeural, Erkek: tr-TR-AhmetNeural.
+# config.json 'voice' ile degistirilebilir.
+VOICE = "tr-TR-EmelNeural"
+
+
+def get_voice():
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
+                v = json.load(fh).get("voice")
+            if v:
+                return v
+        except Exception:  # noqa: BLE001
+            pass
+    return VOICE
 
 
 async def synthesize(text: str, out_path: str, words_path: str, attempts: int = 3):
@@ -21,7 +36,7 @@ async def synthesize(text: str, out_path: str, words_path: str, attempts: int = 
     last_err = None
     for attempt in range(1, attempts + 1):
         try:
-            communicate = edge_tts.Communicate(text, VOICE, rate="+5%")
+            communicate = edge_tts.Communicate(text, get_voice(), rate="+6%")
             words = []
             with open(out_path, "wb") as af:
                 async for chunk in communicate.stream():
