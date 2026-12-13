@@ -21,15 +21,16 @@ CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 
 SEARCH_URL = "https://api.pexels.com/videos/search"
 
-# Finans/haber/is dunyasi b-roll icin genel, Pexels'te bol sonuc veren terimler.
+# Haber kanali/finans/sehir odakli - alakasiz yasam/parti klipleri gelmesin diye
+# dar ve konuya uygun tutuldu.
 QUERIES = [
     "stock market", "trading floor", "financial district", "city skyline night",
-    "money cash counting", "business office", "bitcoin cryptocurrency",
-    "stock chart screen", "gold bars", "bank building", "wall street",
-    "economy data screen", "skyscraper business", "digital money",
-    "newsroom", "breaking news studio", "istanbul city", "traffic timelapse",
-    "people walking street", "server data center", "handshake business",
-    "stock ticker board", "aerial city", "coins stack",
+    "money cash counting", "bitcoin cryptocurrency", "stock chart screen",
+    "gold bars", "bank building", "wall street", "economy data screen",
+    "skyscraper business", "digital money", "newsroom", "breaking news studio",
+    "government building", "istanbul city aerial", "traffic timelapse night",
+    "server data center", "stock ticker board", "aerial city skyline",
+    "coins stack finance",
 ]
 
 POOL_SIZE = 18          # havuzdaki toplam klip (daha cok gorsel cesitlilik)
