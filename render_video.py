@@ -13,6 +13,7 @@ Sadece ffmpeg. GPU gerektirmez.
 """
 import glob
 import json
+import math
 import os
 import random
 import subprocess
@@ -77,7 +78,11 @@ def _clean_word(w: str) -> str:
     return w.replace("{", "(").replace("}", ")").replace("\\", "/").strip()
 
 
-def _header() -> str:
+# Altyazi vurgu rengi (ASS: &HBBGGRR) - videoya gore secilir, cesitlilik icin.
+ACCENTS = ["&H0000FFFF", "&H00F0E000", "&H0000F060", "&H003CA0FF"]  # sari, camgobegi, yesil, turuncu
+
+
+def _header(accent="&H0000FFFF") -> str:
     # 3 stil: Cap (altyazi), Badge (ust konu basligi), CTA (bitis karti)
     return (
         "[Script Info]\n"
@@ -87,14 +92,14 @@ def _header() -> str:
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding\n"
-        # Altyazi: buyuk, sari-vurgulu karaoke
-        "Style: Cap,Poppins,104,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,"
+        # Altyazi: buyuk, vurgulu karaoke
+        f"Style: Cap,Poppins,104,{accent},&H00FFFFFF,&H00000000,&H64000000,"
         "-1,0,0,0,100,100,0,0,1,8,3,5,80,80,0,1\n"
         # Konu basligi: ust, beyaz, kutulu
         "Style: Badge,Poppins,50,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,"
         "-1,0,0,0,100,100,0,0,3,6,0,8,70,70,150,1\n"
         # CTA: alt-orta, parlak
-        "Style: CTA,Poppins,72,&H0000F0FF,&H0000F0FF,&H00000000,&HAA000000,"
+        f"Style: CTA,Poppins,72,{accent},{accent},&H00000000,&HAA000000,"
         "-1,0,0,0,100,100,0,0,3,8,2,2,80,80,330,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
@@ -129,7 +134,7 @@ def _text_lines(script_text, duration):
             for k, g in enumerate(groups)]
 
 
-def build_ass(words, script_text, duration, title, handle, out_path):
+def build_ass(words, script_text, duration, title, handle, out_path, accent="&H0000FFFF"):
     lines = _karaoke_lines(words) if words else _text_lines(script_text, duration)
     badge = _ass_escape(title)
     if len(badge) > 70:
@@ -137,7 +142,7 @@ def build_ass(words, script_text, duration, title, handle, out_path):
     cta_text = "TAKİP ET\\N" + handle
     cta_start = max(0.0, duration - 2.3)
     with open(out_path, "w", encoding="utf-8") as fh:
-        fh.write(_header())
+        fh.write(_header(accent))
         # ust konu basligi tum video boyunca
         fh.write("Dialogue: 0,%s,%s,Badge,,0,0,0,,%s\n" % (_at(0), _at(duration), badge))
         # altyazilar
@@ -148,9 +153,39 @@ def build_ass(words, script_text, duration, title, handle, out_path):
                  % (_at(cta_start), _at(duration), cta_text))
 
 
-def _video_filter(duration, ass_abspath, handle):
+TRANSITIONS = ["fade", "slideup", "slideleft", "wipeup", "circleopen",
+               "dissolve", "smoothup", "slideright"]
+
+
+def _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd):
+    """Birden fazla arka plan sahnesini pan hareketiyle + gecislerle birlestirir
+    -> [bg]. 'arkadaki ekranin oynamasi' ve her videoda farkli gorsel akis."""
+    parts = []
+    for i in range(n_scenes):
+        px = rnd.uniform(0, 6.28)
+        py = rnd.uniform(0, 6.28)
+        parts.append(
+            f"[{i}:v]trim=duration={scene_len},setpts=PTS-STARTPTS,fps=30,"
+            f"scale=1188:2112,"
+            f"crop=1080:1920:x='(in_w-1080)/2+42*sin(t/3+{px:.2f})':"
+            f"y='(in_h-1920)/2+54*cos(t/4+{py:.2f})'[s{i}]"
+        )
+    # xfade zinciri
+    prev = "s0"
+    for i in range(1, n_scenes):
+        tr = rnd.choice(TRANSITIONS)
+        off = round(i * (scene_len - xfade_d), 3)
+        out = "bg" if i == n_scenes - 1 else f"x{i}"
+        parts.append(f"[{prev}][s{i}]xfade=transition={tr}:duration={xfade_d}:"
+                     f"offset={off}[{out}]")
+        prev = out
+    if n_scenes == 1:
+        parts.append("[s0]null[bg]")
+    return ";".join(parts)
+
+
+def _overlay_filter(duration, ass_abspath, handle):
     return (
-        f"[0:v]trim=duration={duration},setpts=PTS-STARTPTS,fps=30[bg];"
         f"[bg]drawbox=x=0:y=0:w='iw*t/{duration}':h=12:color=0x33E0FF@0.95:t=fill[pb];"
         f"[pb]drawbox=x=0:y=ih-150:w=iw:h=76:color=black@0.42:t=fill[tk];"
         f"[tk]drawtext=fontfile={FONT_FILE}:text='{TICKER}':fontsize=34:"
@@ -178,21 +213,45 @@ def render_one(script_id, script_text, audio_path, words, title, out_path):
     os.makedirs(TMP_DIR, exist_ok=True)
     duration = get_duration(audio_path)
     handle = get_handle()
+    rnd = random.Random(script_id)  # her videoya ozgu ama sabit cesitlilik
+
+    accent = rnd.choice(ACCENTS)
     ass_path = os.path.join(TMP_DIR, f"{script_id}.ass")
-    build_ass(words, script_text, duration, title, handle, ass_path)
+    build_ass(words, script_text, duration, title, handle, ass_path, accent)
 
+    # Sahne sayisi ve uzunlugu
     variants = _bg_variants()
-    bg = variants[hash(script_id) % len(variants)]
+    xfade_d = 0.8
+    if duration >= 16 and len(variants) >= 3:
+        n_scenes = 3
+    elif duration >= 9 and len(variants) >= 2:
+        n_scenes = 2
+    else:
+        n_scenes = 1
+    scene_len = round((duration + xfade_d * (n_scenes - 1)) / n_scenes, 3)
+
+    # Sahneler icin varyantlari karistir (her video farkli sira/gorsel)
+    order = variants[:]
+    rnd.shuffle(order)
+    scenes = [order[i % len(order)] for i in range(n_scenes)]
+
     tracks = _music_tracks()
-    music = random.choice(tracks) if tracks else None
+    music = rnd.choice(tracks) if tracks else None
 
-    vf = _video_filter(duration, os.path.abspath(ass_path), handle)
+    bg_filter = _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd)
+    overlay = _overlay_filter(duration, os.path.abspath(ass_path), handle)
     af = _audio_filter(duration, music is not None)
-    filter_complex = vf + ";" + af
+    filter_complex = bg_filter + ";" + overlay + ";" + af
 
-    cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", bg, "-i", audio_path]
+    cmd = ["ffmpeg", "-y"]
+    for sc in scenes:
+        cmd += ["-stream_loop", "-1", "-i", sc]
+    cmd += ["-i", audio_path]           # ses = index n_scenes
     if music:
-        cmd += ["-stream_loop", "-1", "-i", music]
+        cmd += ["-stream_loop", "-1", "-i", music]  # muzik = index n_scenes+1
+    # ses/muzik filtre indekslerini ayarla
+    af2 = af.replace("[1:a]", f"[{n_scenes}:a]").replace("[2:a]", f"[{n_scenes+1}:a]")
+    filter_complex = bg_filter + ";" + overlay + ";" + af2
     cmd += [
         "-filter_complex", filter_complex,
         "-map", "[v]", "-map", "[a]",

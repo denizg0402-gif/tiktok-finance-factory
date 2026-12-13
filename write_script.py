@@ -12,56 +12,86 @@ from datetime import datetime, timezone
 IDEAS_DIR = os.path.join(os.path.dirname(__file__), "data", "ideas")
 SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "scripts")
 
+import random
+
+# Cok sayida merak uyandiran acilis (hook). Her video farkli hissetsin diye.
 HOOKS = [
-    "Bu hikayeyi duyunca gözlerine inanamayacaksın:",
+    "Bunu kimse konuşmuyor ama çok önemli:",
     "Kimse bunun olacağını tahmin etmemişti:",
-    "Bu şirkete ne olduğunu biliyor musun?",
-    "3 dakikada anlatıyorum, finans dünyasının konuştuğu olay:",
+    "Bu haberi görünce bir daha düşüneceksin:",
+    "Finans dünyası bu olayı konuşuyor:",
+    "Cebindeki paranın değeri bundan etkilenecek:",
+    "Çoğu insan bunu çok geç öğreniyor:",
+    "Dur, bunu kaçırma:",
+    "İşte gündemi sarsan gelişme:",
+    "Bunu bilmeyen kaybediyor:",
+    "Sonu nasıl bitti, tahmin bile edemezsin:",
+    "Herkesin konuştuğu o olay tam olarak şu:",
+    "Bu rakamları görünce şaşıracaksın:",
 ]
 
+# Senaryo iskeletleri - ayni haberi farkli sekilde anlatir.
+STRUCTURES = ["shock", "question", "story", "contrast", "direct"]
 
-def pick_hook(index: int) -> str:
-    return HOOKS[index % len(HOOKS)]
+# Farkli kapanis (CTA) cumleleri.
+CTAS = [
+    "Sen ne düşünüyorsun? Yorumlara yaz. Daha fazlası için takip et.",
+    "Bunu bir arkadaşına gönder. Takip etmeyi unutma.",
+    "Böyle gündem özetleri için takipte kal.",
+    "Katılıyor musun? Yorumda tartışalım. Takip et, kaçırma.",
+    "Gündemi kaçırmak istemiyorsan takip et.",
+    "Bu işin devamı var; takip et, anlatmaya devam edeceğim.",
+]
 
-
-BASE_HASHTAGS = "#finans #ekonomi #para #yatirim #sirket #keşfet"
-
-
-def build_caption(title: str) -> str:
-    """TikTok'a yapıştırmaya hazır başlık + hashtag metni üretir."""
-    short_title = clean_text(title)
-    if len(short_title) > 100:
-        short_title = short_title[:100].rsplit(" ", 1)[0] + "..."
-    return f"{short_title} 👀\n\n{BASE_HASHTAGS}"
+BASE_TAGS = ["#finans", "#ekonomi", "#para", "#yatirim", "#borsa", "#dolar",
+             "#altın", "#gündem", "#haber", "#keşfet", "#keşfetteyiz", "#bilgi"]
 
 
 def clean_text(s: str) -> str:
     """Tum HTML etiketlerini, varliklari ve artiklari temizler."""
-    s = re.sub(r"<[^>]+>", " ", s)          # tum HTML etiketleri
-    s = html.unescape(s)                      # &amp; &quot; vb.
-    s = re.sub(r"https?://\S+", "", s)        # URL'ler
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = html.unescape(s)
+    s = re.sub(r"https?://\S+", "", s)
     s = s.replace("/>", " ").replace("<", " ").replace(">", " ")
-    s = re.sub(r"\s+", " ", s)                # fazla bosluk
+    s = re.sub(r"\s+", " ", s)
     return s.strip()
 
 
-def build_script(idea: dict, index: int) -> str:
-    hook = pick_hook(index)
+def build_caption(title: str, rnd: random.Random) -> str:
+    """TikTok'a yapıştırmaya hazır, her videoda farklı hashtag seti."""
+    short_title = clean_text(title)
+    if len(short_title) > 100:
+        short_title = short_title[:100].rsplit(" ", 1)[0] + "..."
+    tags = ["#finans", "#ekonomi"] + rnd.sample(
+        [t for t in BASE_TAGS if t not in ("#finans", "#ekonomi")], 4)
+    emoji = rnd.choice(["👀", "📈", "💸", "🚨", "💰", "🔥"])
+    return f"{short_title} {emoji}\n\n{' '.join(tags)}"
+
+
+def build_script(idea: dict, rnd: random.Random) -> str:
+    """Secilen iskelete gore, ayni haberi farkli bir anlatimla kurar."""
+    hook = rnd.choice(HOOKS)
+    structure = rnd.choice(STRUCTURES)
+    cta = rnd.choice(CTAS)
     title = clean_text(idea["title"])
     summary = clean_text(idea.get("summary", ""))
-
     body = summary if summary else title
-    if len(body) > 500:
-        body = body[:500].rsplit(" ", 1)[0] + "..."
+    if len(body) > 480:
+        body = body[:480].rsplit(" ", 1)[0] + "..."
 
-    script = (
-        f"{hook}\n\n"
-        f"{title}.\n\n"
-        f"{body}\n\n"
-        f"Sen olsan bu durumda ne yapardın? Yorumlarda konuşalım. "
-        f"Böyle içerikler için takip etmeyi unutma."
-    )
-    return script
+    if structure == "shock":
+        core = f"{hook}\n\n{title}.\n\nİşte detaylar: {body}"
+    elif structure == "question":
+        core = (f"{title}?\n\n{hook}\n\n{body}")
+    elif structure == "story":
+        core = (f"Her şey şöyle gelişti.\n\n{title}.\n\n{body}\n\n"
+                f"Ve işler burada ilginçleşiyor.")
+    elif structure == "contrast":
+        core = (f"Çoğu kişi bunu fark etmiyor.\n\n{hook}\n\n{title}.\n\n{body}")
+    else:  # direct
+        core = f"{hook}\n\n{title}.\n\n{body}"
+
+    return f"{core}\n\n{cta}"
 
 
 def run():
@@ -76,8 +106,10 @@ def run():
         if idea.get("used"):
             continue
 
-        script_text = build_script(idea, index)
-        caption_text = build_caption(idea["title"])
+        # Her habere ozgu, sabit ama cesitli rastgelelik (id'den tohum)
+        rnd = random.Random(idea["id"])
+        script_text = build_script(idea, rnd)
+        caption_text = build_caption(idea["title"], rnd)
         out_path = os.path.join(SCRIPTS_DIR, f"{idea['id']}.json")
         with open(out_path, "w", encoding="utf-8") as fh:
             json.dump(
