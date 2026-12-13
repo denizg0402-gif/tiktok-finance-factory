@@ -18,6 +18,7 @@ import render_video
 import notify
 import analyze_tiktok
 import batch
+import upload_tiktok
 
 
 def main():
@@ -53,6 +54,12 @@ def main():
             published_now.append(sid)
     batch.mark_published(published_now)
     print(f"{len(published_now)} video published olarak isaretlendi.")
+
+    print("== TikTok otomatik yukleme (kimlik bilgisi varsa) ==")
+    try:
+        upload_tiktok.run(published_now)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[uyari] TikTok yukleme adimi basarisiz, pipeline etkilenmedi: {exc}")
 
     print("== 8/8 Kanal/rakip analizi (opsiyonel) ==")
     try:

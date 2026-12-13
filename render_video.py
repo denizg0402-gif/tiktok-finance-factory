@@ -1,19 +1,20 @@
 """
-Her senaryo icin zengin, "faceless finans" tarzinda dikey (1080x1920) TikTok
-videosu uretir:
-  - Hareketli arka plan dongusu (assets/bg_loop.mp4): parcaciklar + yukselen
-    borsa grafigi + grid + vignette
-  - Kelime kelime beliren (karaoke) altyazi - konusulan kelime sari renkte
-    (kelime zamanlamalari tts.py'den data/audio/<id>.words.json)
-  - Ustte ilerleme cubugu
-  - Altta kayan borsa/finans seridi (ticker)
-  - Kose logosu (@kullanici_adi)
-Sadece ffmpeg kullanir (GPU gerektirmez). Kelime zamanlamasi yoksa duz
-zaman-bolmeli altyaziya duser.
+Zengin, yuksek-tutundurma (retention) odakli dikey TikTok videosu uretir.
+
+Her videoda:
+  - Hareketli arka plan (3 varyanttan biri, videoya gore secilir -> tekrar
+    icerik algisini azaltir)
+  - Ustte sabit KONU BASLIGI (hook) - izleyici ilk saniyede konuyu anlar
+  - Kelime kelime, 2'serli, buyuk ve POP animasyonlu karaoke altyazi
+  - Sonda "TAKİP ET" cagri karti (CTA) -> abone/begeni artisi
+  - Ustte ilerleme cubugu, altta kayan borsa seridi, kose logosu
+  - Ses: loudnorm ile netlestirme + (varsa) dusuk sesli arka plan muzigi
+Sadece ffmpeg. GPU gerektirmez.
 """
 import glob
 import json
 import os
+import random
 import subprocess
 
 BASE_DIR = os.path.dirname(__file__)
@@ -22,14 +23,23 @@ SCRIPTS_DIR = os.path.join(BASE_DIR, "data", "scripts")
 VIDEOS_DIR = os.path.join(BASE_DIR, "data", "videos")
 TMP_DIR = os.path.join(BASE_DIR, "data", "tmp")
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
-BG_LOOP = os.path.join(ASSETS_DIR, "bg_loop.mp4")
 FONTS_DIR = os.path.join(ASSETS_DIR, "fonts")
 FONT_FILE = os.path.join(FONTS_DIR, "Poppins-Bold.ttf")
+MUSIC_DIR = os.path.join(ASSETS_DIR, "music")
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 
 WIDTH, HEIGHT = 1080, 1920
 TICKER = ("FİNANS   •   EKONOMİ   •   PİYASALAR   •   YATIRIM   •   BORSA   •   "
           "DÖVİZ   •   ALTIN   •   KRİPTO   •   ") * 3
+
+
+def _bg_variants():
+    v = sorted(glob.glob(os.path.join(ASSETS_DIR, "bg_loop_*.mp4")))
+    return v or [os.path.join(ASSETS_DIR, "bg_loop.mp4")]
+
+
+def _music_tracks():
+    return sorted(glob.glob(os.path.join(MUSIC_DIR, "*.mp3")))
 
 
 def get_handle() -> str:
@@ -46,12 +56,11 @@ def get_handle() -> str:
 
 
 def get_duration(path: str) -> float:
-    result = subprocess.run(
+    r = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "default=noprint_wrappers=1:nokey=1", path],
-        capture_output=True, text=True, check=True,
-    )
-    return float(result.stdout.strip())
+        capture_output=True, text=True, check=True)
+    return float(r.stdout.strip())
 
 
 def _at(t: float) -> str:
@@ -59,9 +68,17 @@ def _at(t: float) -> str:
     return "%d:%02d:%05.2f" % (h, m, s)
 
 
-def _ass_header() -> str:
-    # Fontsize 90 (PlayRes video ile ayni oldugu icin gercek piksel).
-    # PrimaryColour = sari (konusulan/vurgulu), SecondaryColour = beyaz.
+def _ass_escape(s: str) -> str:
+    return (s.replace("\\", "/").replace("{", "(").replace("}", ")")
+            .replace("\n", " ").strip())
+
+
+def _clean_word(w: str) -> str:
+    return w.replace("{", "(").replace("}", ")").replace("\\", "/").strip()
+
+
+def _header() -> str:
+    # 3 stil: Cap (altyazi), Badge (ust konu basligi), CTA (bitis karti)
     return (
         "[Script Info]\n"
         "ScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 2\n\n"
@@ -70,105 +87,124 @@ def _ass_header() -> str:
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding\n"
-        "Style: Cap,Poppins,90,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,"
-        "-1,0,0,0,100,100,0,0,1,7,3,5,90,90,0,1\n\n"
+        # Altyazi: buyuk, sari-vurgulu karaoke
+        "Style: Cap,Poppins,104,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,"
+        "-1,0,0,0,100,100,0,0,1,8,3,5,80,80,0,1\n"
+        # Konu basligi: ust, beyaz, kutulu
+        "Style: Badge,Poppins,50,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,"
+        "-1,0,0,0,100,100,0,0,3,6,0,8,70,70,150,1\n"
+        # CTA: alt-orta, parlak
+        "Style: CTA,Poppins,72,&H0000F0FF,&H0000F0FF,&H00000000,&HAA000000,"
+        "-1,0,0,0,100,100,0,0,3,8,2,2,80,80,330,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
         "Effect, Text\n"
     )
 
 
-def _clean_word(w: str) -> str:
-    # ASS kontrol karakterlerini etkisizlestir
-    return w.replace("{", "(").replace("}", ")").replace("\\", "/").strip()
-
-
-def build_ass_karaoke(words: list, out_path: str):
-    """Kelime zamanlamalarindan karaoke altyazi (3'erli satir) uretir."""
-    lines = []
+def _karaoke_lines(words):
+    """2'serli kelime gruplari + pop-in animasyonu."""
+    out = []
     i = 0
+    pop = r"{\fad(90,50)\fscx72\fscy72\t(0,130,\fscx106\fscy106)\t(130,230,\fscx100\fscy100)}"
     while i < len(words):
-        grp = [w for w in words[i:i + 3] if w.get("w", "").strip()]
-        i += 3
+        grp = [w for w in words[i:i + 2] if w.get("w", "").strip()]
+        i += 2
         if not grp:
             continue
         start = grp[0]["start"]
-        end = grp[-1]["start"] + max(0.2, grp[-1]["dur"])
-        text = "".join("{\\k%d}%s " % (int(round(w["dur"] * 100)),
+        end = grp[-1]["start"] + max(0.25, grp[-1]["dur"])
+        kara = "".join("{\\k%d}%s " % (int(round(w["dur"] * 100)),
                                        _clean_word(w["w"])) for w in grp).strip()
-        lines.append((start, end, text))
-
-    with open(out_path, "w", encoding="utf-8") as fh:
-        fh.write(_ass_header())
-        for st, en, tx in lines:
-            fh.write("Dialogue: 0,%s,%s,Cap,,0,0,0,,%s\n" % (_at(st), _at(en), tx))
+        out.append((start, end, pop + kara))
+    return out
 
 
-def build_ass_from_text(script_text: str, duration: float, out_path: str):
-    """Kelime zamanlamasi yoksa: metni 3'erli kelime gruplarina bolup zamana
-    esit dagitir (vurgu yok, hepsi beyaz)."""
+def _text_lines(script_text, duration):
     words = script_text.replace("\n", " ").split()
-    groups = [words[i:i + 3] for i in range(0, len(words), 3)] or [["..."]]
+    groups = [words[i:i + 2] for i in range(0, len(words), 2)] or [["..."]]
     per = duration / len(groups)
+    pop = r"{\fad(90,50)\fscx72\fscy72\t(0,130,\fscx106\fscy106)\t(130,230,\fscx100\fscy100)}"
+    return [(k * per, k * per + per, pop + _clean_word(" ".join(g)))
+            for k, g in enumerate(groups)]
+
+
+def build_ass(words, script_text, duration, title, handle, out_path):
+    lines = _karaoke_lines(words) if words else _text_lines(script_text, duration)
+    badge = _ass_escape(title)
+    if len(badge) > 70:
+        badge = badge[:70].rsplit(" ", 1)[0] + "…"
+    cta_text = "TAKİP ET\\N" + handle
+    cta_start = max(0.0, duration - 2.3)
     with open(out_path, "w", encoding="utf-8") as fh:
-        fh.write(_ass_header())
-        for idx, g in enumerate(groups):
-            st = idx * per
-            en = st + per
-            tx = _clean_word(" ".join(g))
-            fh.write("Dialogue: 0,%s,%s,Cap,,0,0,0,,%s\n" % (_at(st), _at(en), tx))
+        fh.write(_header())
+        # ust konu basligi tum video boyunca
+        fh.write("Dialogue: 0,%s,%s,Badge,,0,0,0,,%s\n" % (_at(0), _at(duration), badge))
+        # altyazilar
+        for st, en, tx in lines:
+            fh.write("Dialogue: 1,%s,%s,Cap,,0,0,0,,%s\n" % (_at(st), _at(en), tx))
+        # bitis CTA
+        fh.write("Dialogue: 2,%s,%s,CTA,,0,0,0,,{\\fad(200,0)}%s\n"
+                 % (_at(cta_start), _at(duration), cta_text))
 
 
-def _build_filter(duration: float, ass_abspath: str, handle: str) -> str:
+def _video_filter(duration, ass_abspath, handle):
     return (
-        f"[0:v]trim=duration={duration},setpts=PTS-STARTPTS[bg];"
-        # ilerleme cubugu (ust)
-        f"[bg]drawbox=x=0:y=0:w='iw*t/{duration}':h=12:color=0x33E0FF@0.95:"
-        f"t=fill[pb];"
-        # alt ticker seridi
+        f"[0:v]trim=duration={duration},setpts=PTS-STARTPTS,fps=30[bg];"
+        f"[bg]drawbox=x=0:y=0:w='iw*t/{duration}':h=12:color=0x33E0FF@0.95:t=fill[pb];"
         f"[pb]drawbox=x=0:y=ih-150:w=iw:h=76:color=black@0.42:t=fill[tk];"
         f"[tk]drawtext=fontfile={FONT_FILE}:text='{TICKER}':fontsize=34:"
         f"fontcolor=0xBFE8FF:y=h-128:x='w-mod(t*170\\,36000)'[tk2];"
-        # kose logosu
-        f"[tk2]drawtext=fontfile={FONT_FILE}:text='{handle}':fontsize=38:"
-        f"fontcolor=white@0.82:x=44:y=70:box=1:boxcolor=black@0.25:"
-        f"boxborderw=12[wm];"
-        # giris/cikis fade
-        f"[wm]fade=t=in:st=0:d=0.4:alpha=0,format=yuv420p[preass];"
-        # altyazi (karaoke)
-        f"[preass]subtitles={ass_abspath}:fontsdir={FONTS_DIR}[v]"
+        f"[tk2]drawtext=fontfile={FONT_FILE}:text='{handle}':fontsize=36:"
+        f"fontcolor=white@0.82:x=44:y=70:box=1:boxcolor=black@0.25:boxborderw=12[wm];"
+        f"[wm]fade=t=in:st=0:d=0.4,fade=t=out:st={duration-0.4}:d=0.4,"
+        f"format=yuv420p[fx];"
+        f"[fx]subtitles={ass_abspath}:fontsdir={FONTS_DIR}[v]"
     )
 
 
-def render_one(script_id, script_text, audio_path, words, out_path):
+def _audio_filter(duration, has_music):
+    if has_music:
+        return (
+            "[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[voice];"
+            f"[2:a]volume=0.10,afade=t=in:st=0:d=1,afade=t=out:st={duration-1.5}:d=1.5[bed];"
+            "[voice][bed]amix=inputs=2:duration=first:dropout_transition=0,"
+            "aresample=44100[a]"
+        )
+    return "[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]"
+
+
+def render_one(script_id, script_text, audio_path, words, title, out_path):
     os.makedirs(TMP_DIR, exist_ok=True)
     duration = get_duration(audio_path)
+    handle = get_handle()
     ass_path = os.path.join(TMP_DIR, f"{script_id}.ass")
+    build_ass(words, script_text, duration, title, handle, ass_path)
 
-    if words:
-        build_ass_karaoke(words, ass_path)
-    else:
-        build_ass_from_text(script_text, duration, ass_path)
+    variants = _bg_variants()
+    bg = variants[hash(script_id) % len(variants)]
+    tracks = _music_tracks()
+    music = random.choice(tracks) if tracks else None
 
-    vf = _build_filter(duration, os.path.abspath(ass_path), get_handle())
-    cmd = [
-        "ffmpeg", "-y",
-        "-stream_loop", "-1", "-i", BG_LOOP,
-        "-i", audio_path,
-        "-filter_complex", vf,
-        "-map", "[v]", "-map", "1:a",
+    vf = _video_filter(duration, os.path.abspath(ass_path), handle)
+    af = _audio_filter(duration, music is not None)
+    filter_complex = vf + ";" + af
+
+    cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", bg, "-i", audio_path]
+    if music:
+        cmd += ["-stream_loop", "-1", "-i", music]
+    cmd += [
+        "-filter_complex", filter_complex,
+        "-map", "[v]", "-map", "[a]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-        "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k",
-        "-t", str(duration),
-        os.path.abspath(out_path),
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+        "-t", str(duration), os.path.abspath(out_path),
     ]
     subprocess.run(cmd, check=True)
 
 
 def run(ids=None):
     os.makedirs(VIDEOS_DIR, exist_ok=True)
-
     if ids is None:
         audio_files = sorted(glob.glob(os.path.join(AUDIO_DIR, "*.mp3")))
     else:
@@ -182,13 +218,11 @@ def run(ids=None):
         script_path = os.path.join(SCRIPTS_DIR, f"{script_id}.json")
         words_path = os.path.join(AUDIO_DIR, f"{script_id}.words.json")
         out_path = os.path.join(VIDEOS_DIR, f"{script_id}.mp4")
-
         if os.path.exists(out_path) or not os.path.exists(script_path):
             continue
 
         with open(script_path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-
         words = []
         if os.path.exists(words_path):
             try:
@@ -198,12 +232,13 @@ def run(ids=None):
                 words = []
 
         try:
-            render_one(script_id, data["script"], audio_path, words, out_path)
+            render_one(script_id, data["script"], audio_path, words,
+                       data.get("title", ""), out_path)
         except Exception as exc:  # noqa: BLE001
             print(f"[hata] {script_id} render edilemedi, atlaniyor: {exc}")
             continue
         produced += 1
-        print(f"Video uretildi: {data['title']} -> {out_path}")
+        print(f"Video uretildi: {data.get('title','')[:50]} -> {out_path}")
 
     print(f"{produced} yeni video uretildi -> {VIDEOS_DIR}")
 
