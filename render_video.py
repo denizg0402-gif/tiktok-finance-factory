@@ -34,9 +34,16 @@ TICKER = ("FİNANS   •   EKONOMİ   •   PİYASALAR   •   YATIRIM   •   B
           "DÖVİZ   •   ALTIN   •   KRİPTO   •   ") * 3
 
 
+BROLL_DIR = os.path.join(BASE_DIR, "data", "broll")
+
+
 def _bg_variants():
     v = sorted(glob.glob(os.path.join(ASSETS_DIR, "bg_loop_*.mp4")))
     return v or [os.path.join(ASSETS_DIR, "bg_loop.mp4")]
+
+
+def _broll_clips():
+    return sorted(glob.glob(os.path.join(BROLL_DIR, "*.mp4")))
 
 
 def _music_tracks():
@@ -157,19 +164,29 @@ TRANSITIONS = ["fade", "slideup", "slideleft", "wipeup", "circleopen",
                "dissolve", "smoothup", "slideright"]
 
 
-def _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd):
-    """Birden fazla arka plan sahnesini pan hareketiyle + gecislerle birlestirir
-    -> [bg]. 'arkadaki ekranin oynamasi' ve her videoda farkli gorsel akis."""
+def _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd, is_broll=False):
+    """Birden fazla arka plan sahnesini gecislerle birlestirir -> [bg].
+    is_broll=True ise gercek stok goruntu (kapla+karart), degilse uretilmis
+    arka plan (pan hareketiyle)."""
     parts = []
     for i in range(n_scenes):
-        px = rnd.uniform(0, 6.28)
-        py = rnd.uniform(0, 6.28)
-        parts.append(
-            f"[{i}:v]trim=duration={scene_len},setpts=PTS-STARTPTS,fps=30,"
-            f"scale=1188:2112,"
-            f"crop=1080:1920:x='(in_w-1080)/2+42*sin(t/3+{px:.2f})':"
-            f"y='(in_h-1920)/2+54*cos(t/4+{py:.2f})'[s{i}]"
-        )
+        if is_broll:
+            # gercek goruntu: 1080x1920'ye kapla, kirp, metin okunsun diye karart
+            parts.append(
+                f"[{i}:v]trim=duration={scene_len},setpts=PTS-STARTPTS,fps=30,"
+                f"scale=1080:1920:force_original_aspect_ratio=increase,"
+                f"crop=1080:1920,eq=brightness=-0.06:contrast=1.05:saturation=1.08,"
+                f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.34:t=fill[s{i}]"
+            )
+        else:
+            px = rnd.uniform(0, 6.28)
+            py = rnd.uniform(0, 6.28)
+            parts.append(
+                f"[{i}:v]trim=duration={scene_len},setpts=PTS-STARTPTS,fps=30,"
+                f"scale=1188:2112,"
+                f"crop=1080:1920:x='(in_w-1080)/2+42*sin(t/3+{px:.2f})':"
+                f"y='(in_h-1920)/2+54*cos(t/4+{py:.2f})'[s{i}]"
+            )
     # xfade zinciri
     prev = "s0"
     for i in range(1, n_scenes):
@@ -219,26 +236,29 @@ def render_one(script_id, script_text, audio_path, words, title, out_path):
     ass_path = os.path.join(TMP_DIR, f"{script_id}.ass")
     build_ass(words, script_text, duration, title, handle, ass_path, accent)
 
-    # Sahne sayisi ve uzunlugu
-    variants = _bg_variants()
+    # Kaynak: gercek b-roll havuzu varsa onu, yoksa uretilmis varyantlari kullan
+    broll = _broll_clips()
+    use_broll = len(broll) >= 2
+    sources = broll if use_broll else _bg_variants()
+
     xfade_d = 0.8
-    if duration >= 16 and len(variants) >= 3:
+    if duration >= 16 and len(sources) >= 3:
         n_scenes = 3
-    elif duration >= 9 and len(variants) >= 2:
+    elif duration >= 9 and len(sources) >= 2:
         n_scenes = 2
     else:
         n_scenes = 1
     scene_len = round((duration + xfade_d * (n_scenes - 1)) / n_scenes, 3)
 
-    # Sahneler icin varyantlari karistir (her video farkli sira/gorsel)
-    order = variants[:]
+    # Sahneler icin kaynaklari karistir (her video farkli sira/gorsel)
+    order = sources[:]
     rnd.shuffle(order)
     scenes = [order[i % len(order)] for i in range(n_scenes)]
 
     tracks = _music_tracks()
     music = rnd.choice(tracks) if tracks else None
 
-    bg_filter = _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd)
+    bg_filter = _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd, is_broll=use_broll)
     overlay = _overlay_filter(duration, os.path.abspath(ass_path), handle)
     af = _audio_filter(duration, music is not None)
     filter_complex = bg_filter + ";" + overlay + ";" + af

@@ -19,6 +19,7 @@ import notify
 import analyze_tiktok
 import batch
 import upload_tiktok
+import fetch_broll
 
 
 def main():
@@ -36,6 +37,12 @@ def main():
     if not selected:
         print("Islenecek yeni senaryo yok. Pipeline bitti.")
         return
+
+    print("== Gercek goruntu (b-roll) havuzu indiriliyor (anahtar varsa) ==")
+    try:
+        fetch_broll.run(seed=None)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[uyari] b-roll indirme basarisiz, uretilmis arka plana dusulecek: {exc}")
 
     print("== 4/8 Seslendirme yapiliyor ==")
     tts.run(selected)
