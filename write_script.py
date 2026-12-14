@@ -124,6 +124,7 @@ def run():
                     "script": script_text,
                     "caption": caption_text,
                     "red_tag": red_tag,
+                    "region": idea.get("region", "dis"),
                     "source_url": idea.get("source_url"),
                     "created_at": idea.get("fetched_at")
                     or datetime.now(timezone.utc).isoformat(),

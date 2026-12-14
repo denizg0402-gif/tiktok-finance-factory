@@ -10,15 +10,36 @@ from datetime import datetime, timezone
 
 import feedparser
 
-# Finans / sirket haberlerine odakli, ucretsiz, genel erisimli RSS akislari.
+# Turkce RSS akislari. Hem ic (ekonomi) hem dis (dunya) haber kaynaklari.
+# Her haber ayrica ICERIGINE gore 'ic'/'dis' olarak etiketlenir (asagida).
 FEEDS = [
+    # Ekonomi (cogunlukla ic/finans)
     "https://www.ekonomim.com/rss",
     "https://www.bloomberght.com/rss",
     "https://www.dunya.com/rss",
-    "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+    # Dunya haberleri (cogunlukla dis) - Turkce
+    "https://feeds.bbci.co.uk/turkce/rss.xml",
+    "https://tr.euronews.com/rss",
+    "https://rss.dw.com/rdf/rss-tur-all",
 ]
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), "data", "ideas")
+
+# Haberin "ic" (Turkiye) mi "dis" (dunya) mi oldugunu iceriginden anlamak icin.
+DOMESTIC_MARKERS = [
+    "türkiye", "turkiye", "ankara", "istanbul", "izmir", "bursa", "antalya",
+    "erdoğan", "erdogan", "meclis", "akp", "chp", "mhp", "iyi parti", "dem parti",
+    "tcmb", "merkez bankası", "bist", "borsa istanbul", "asgari ücret",
+    "cumhurbaşkan", "bakanlık", "bakanı", "valilik", "belediye", "türk lirası",
+    " tl ", "lira", "diyanet", "yök", "tbmm", "kabine",
+]
+
+
+def detect_region(title: str, summary: str) -> str:
+    # Turkce "I/İ" kucultmesini normalize et (İstanbul -> istanbul)
+    text = f" {title} {summary} ".replace("İ", "i").replace("I", "ı").lower()
+    text = text.replace("̇", "")  # birlesmis nokta kaldir
+    return "ic" if any(m in text for m in DOMESTIC_MARKERS) else "dis"
 
 # Nis disi (finans olmayan) haberleri elemek icin. Basligi bu kelimelerden
 # birini icerirse haber atlanir - boylece futbol/dizi/magazin icerigi girmez.
@@ -74,6 +95,7 @@ def fetch_all():
                 "id": hashlib.sha1(title.encode("utf-8")).hexdigest()[:10],
                 "title": title,
                 "summary": summary,
+                "region": detect_region(title, summary),
                 "source_url": link,
                 "source_feed": url,
                 "fetched_at": datetime.now(timezone.utc).isoformat(),

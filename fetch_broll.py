@@ -16,6 +16,7 @@ atif zorunlu degil (TikTok'a uygun).
 import glob
 import json
 import os
+import random
 import shutil
 
 import requests
@@ -28,32 +29,55 @@ CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 PEXELS_URL = "https://api.pexels.com/videos/search"
 PIXABAY_URL = "https://pixabay.com/api/videos/"
 MAX_BYTES = 22_000_000
-CLIPS_PER_VIDEO = 3
+CLIPS_PER_VIDEO = 4          # video ici cesitlilik icin daha cok klip
 
-# Turkce anahtar kelime -> Ingilizce stok video sorgulari (konuya uygun gorsel)
+# Turkce anahtar kelime -> Ingilizce stok video sorgulari. Her konu icin COK
+# secenek: videoya gore rastgele secilir, boylece ayni konuda bile farkli gorsel.
 TOPIC_MAP = [
-    (("altın", "gram altın", "çeyrek", "ons"), ["gold bars", "gold jewelry shop"]),
-    (("dolar", "euro", "döviz", "kur ", "sterlin", "parite"), ["cash money dollars", "currency exchange"]),
-    (("borsa", "hisse", "bist", "endeks"), ["stock market screen", "trading floor"]),
-    (("bitcoin", "kripto", "coin", "ethereum", "blockchain"), ["bitcoin cryptocurrency", "crypto trading screen"]),
-    (("faiz", "merkez banka", "enflasyon", "zam", "fiyat"), ["bank building", "economy data screen"]),
-    (("petrol", "akaryakıt", "benzin", "motorin", "varil"), ["oil refinery", "gas station night"]),
-    (("s-400", "s400", "füze", "savunma", "ordu", "asker", "savaş", "jet", "uçak", "tank", "silah", "bomba", "nato"),
-     ["fighter jet flying", "military vehicles convoy", "soldiers marching"]),
-    (("seçim", "siyaset", "meclis", "bakan", "cumhurbaşkan", "hükümet", "parti", "istifa"),
-     ["government building", "parliament flags"]),
-    (("konut", "kira", "emlak", "ev fiyat", "daire", "inşaat"), ["city apartment buildings", "construction site"]),
-    (("maaş", "asgari ücret", "emekli", "ücret"), ["counting money cash", "wallet money"]),
-    (("otomobil", "araç", "araba", "otomotiv"), ["car traffic highway", "automobile factory"]),
-    (("yapay zeka", "teknoloji", "yazılım", "veri", "robot", "çip"), ["data center servers", "technology ai screen"]),
-    (("tarım", "gıda", "market", "buğday", "sebze", "meyve"), ["supermarket shopping", "farm field harvest"]),
-    (("turizm", "tatil", "havaliman", "uçuş", "otel"), ["airport airplane", "tourists city travel"]),
-    (("deprem", "afet", "sel baskın", "su baskın"), ["city aerial buildings", "emergency response"]),
+    (("altın", "gram altın", "çeyrek", "ons"),
+     ["gold bars", "gold jewelry shop", "gold coins", "gold ingot close up", "jewelry store gold"]),
+    (("dolar", "euro", "döviz", "kur ", "sterlin", "parite"),
+     ["cash money dollars", "currency exchange", "euro banknotes", "counting cash", "money counter machine", "exchange office board"]),
+    (("borsa", "hisse", "bist", "endeks"),
+     ["stock market screen", "trading floor", "stock ticker board", "trader screens", "financial charts screen", "new york stock exchange"]),
+    (("bitcoin", "kripto", "coin", "ethereum", "blockchain"),
+     ["bitcoin cryptocurrency", "crypto trading screen", "blockchain animation", "crypto mining", "digital coins"]),
+    (("faiz", "merkez banka", "enflasyon", "zam", "fiyat", "ekonomi"),
+     ["bank building", "economy data screen", "central bank", "inflation graph", "shopping prices supermarket", "federal reserve"]),
+    (("petrol", "akaryakıt", "benzin", "motorin", "varil", "doğalgaz", "enerji"),
+     ["oil refinery", "gas station night", "oil pump jack", "pipeline", "power plant", "fuel pump"]),
+    (("s-400", "s400", "füze", "savunma", "ordu", "asker", "savaş", "jet", "uçak", "tank", "silah", "bomba", "nato", "drone", "insansız"),
+     ["fighter jet flying", "military vehicles convoy", "soldiers marching", "warship navy", "military drone", "army tanks", "air force jets"]),
+    (("seçim", "siyaset", "meclis", "bakan", "cumhurbaşkan", "hükümet", "parti", "istifa", "başkan", "diplomasi", "zirve"),
+     ["government building", "parliament flags", "press conference podium", "politicians meeting", "capitol building", "flags waving"]),
+    (("konut", "kira", "emlak", "ev fiyat", "daire", "inşaat", "yapı"),
+     ["city apartment buildings", "construction site", "real estate house", "crane construction", "housing aerial", "modern buildings"]),
+    (("maaş", "asgari ücret", "emekli", "ücret", "işsiz", "istihdam"),
+     ["counting money cash", "wallet money", "office workers", "factory workers", "job interview", "people commuting"]),
+    (("otomobil", "araç", "araba", "otomotiv", "elektrikli"),
+     ["car traffic highway", "automobile factory", "electric car charging", "car production line", "cars dealership", "highway night timelapse"]),
+    (("yapay zeka", "teknoloji", "yazılım", "veri", "robot", "çip", "telefon", "internet"),
+     ["data center servers", "technology ai screen", "robot arm factory", "circuit board macro", "coding screen", "smartphone technology"]),
+    (("tarım", "gıda", "market", "buğday", "sebze", "meyve", "hasat"),
+     ["supermarket shopping", "farm field harvest", "wheat field", "grocery store", "agriculture tractor", "fresh produce market"]),
+    (("turizm", "tatil", "havaliman", "uçuş", "otel", "seyahat"),
+     ["airport airplane", "tourists city travel", "hotel resort", "airplane takeoff", "beach resort aerial", "airport terminal"]),
+    (("deprem", "afet", "sel baskın", "su baskın", "yangın", "fırtına"),
+     ["city aerial buildings", "emergency response", "firefighters", "storm clouds", "rescue team", "flood aftermath"]),
+    (("sağlık", "hastane", "ilaç", "doktor", "hasta", "aşı"),
+     ["hospital corridor", "doctors working", "medical laboratory", "pharmacy", "medical research", "ambulance"]),
 ]
 
-GENERIC = ["stock market screen", "city skyline night", "financial district",
-           "money cash counting", "bank building", "newsroom", "aerial city skyline",
-           "economy data screen"]
+# Konu eslesmezse: cok genis ve cesitli genel haber/finans/sehir havuzu.
+GENERIC = [
+    "stock market screen", "city skyline night", "financial district",
+    "money cash counting", "bank building", "newsroom", "aerial city skyline",
+    "economy data screen", "business people walking", "new york city aerial",
+    "london city", "istanbul aerial", "world map digital", "globe earth rotating",
+    "data charts dashboard", "office skyscrapers", "trading screens", "crowd city street",
+    "stock exchange building", "breaking news studio", "server room", "highway traffic night",
+    "european city", "financial graphs", "corporate meeting", "digital network globe",
+]
 
 
 def _keys():
@@ -70,7 +94,7 @@ def _keys():
     return px, pb
 
 
-def queries_for(title: str):
+def queries_for(title: str, rnd=None):
     t = title.lower()
     out = []
     for keys, qs in TOPIC_MAP:
@@ -78,6 +102,8 @@ def queries_for(title: str):
             out.extend(qs)
     if not out:
         out = GENERIC[:]
+    if rnd is not None:
+        rnd.shuffle(out)
     return out
 
 
@@ -96,11 +122,13 @@ def _download(url, path):
     return os.path.getsize(path)
 
 
-def _pexels_links(query, px_key, want):
+def _pexels_links(query, px_key, rnd):
+    # Rastgele sayfa + genis per_page + karistir => ayni sorgu bile farkli klip
+    page = rnd.randint(1, 4) if rnd else 1
     try:
         r = requests.get(PEXELS_URL, headers={"Authorization": px_key},
                          params={"query": query, "orientation": "portrait",
-                                 "size": "medium", "per_page": want + 2}, timeout=30)
+                                 "size": "medium", "per_page": 15, "page": page}, timeout=30)
         r.raise_for_status()
         links = []
         for v in r.json().get("videos", []):
@@ -115,25 +143,29 @@ def _pexels_links(query, px_key, want):
                     best = (score, vf.get("link"))
             if best:
                 links.append(best[1])
+        if rnd:
+            rnd.shuffle(links)
         return links
     except Exception as exc:  # noqa: BLE001
         print(f"[uyari] Pexels '{query}': {exc}")
         return []
 
 
-def _pixabay_links(query, pb_key, want):
+def _pixabay_links(query, pb_key, rnd):
+    page = rnd.randint(1, 3) if rnd else 1
     try:
         r = requests.get(PIXABAY_URL, params={
-            "key": pb_key, "q": query, "per_page": max(3, want + 2),
+            "key": pb_key, "q": query, "per_page": 20, "page": page,
             "video_type": "film"}, timeout=30)
         r.raise_for_status()
         links = []
         for hit in r.json().get("hits", []):
             vids = hit.get("videos", {})
-            # dikeye yakin olani sec, yoksa large/medium
             pick = vids.get("large") or vids.get("medium") or vids.get("small")
             if pick and pick.get("url"):
                 links.append(pick["url"])
+        if rnd:
+            rnd.shuffle(links)
         return links
     except Exception as exc:  # noqa: BLE001
         print(f"[uyari] Pixabay '{query}': {exc}")
@@ -143,7 +175,8 @@ def _pixabay_links(query, pb_key, want):
 def fetch_for_video(vid, title, px_key, pb_key):
     out_dir = os.path.join(BROLL_DIR, vid)
     os.makedirs(out_dir, exist_ok=True)
-    qs = queries_for(title)
+    rnd = random.Random(vid + "v2")  # videoya ozgu rastgelelik
+    qs = queries_for(title, rnd)
     got = 0
     qi = 0
     while got < CLIPS_PER_VIDEO and qi < len(qs) * 2:
@@ -151,9 +184,11 @@ def fetch_for_video(vid, title, px_key, pb_key):
         qi += 1
         links = []
         if px_key:
-            links += _pexels_links(q, px_key, 2)
+            links += _pexels_links(q, px_key, rnd)
         if pb_key:
-            links += _pixabay_links(q, pb_key, 2)
+            links += _pixabay_links(q, pb_key, rnd)
+        if rnd:
+            rnd.shuffle(links)
         for link in links:
             if got >= CLIPS_PER_VIDEO:
                 break

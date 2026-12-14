@@ -242,8 +242,9 @@ def _audio_filter(duration, has_music):
     if has_music:
         return (
             f"[1:a]{voice_fx}[voice];"
-            f"[2:a]volume=0.08,afade=t=in:st=0:d=1,afade=t=out:st={duration-1.5}:d=1.5[bed];"
-            "[voice][bed]amix=inputs=2:duration=first:dropout_transition=0,"
+            f"[2:a]highpass=f=160,volume=0.06,afade=t=in:st=0:d=1.5,"
+            f"afade=t=out:st={duration-1.8}:d=1.8[bed];"
+            "[voice][bed]amix=inputs=2:duration=first:dropout_transition=0:weights=1 0.5,"
             "aresample=44100[a]"
         )
     return f"[1:a]{voice_fx}[a]"

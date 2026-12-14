@@ -42,10 +42,15 @@ def mark_published(ids):
     save_published(published)
 
 
+# Dis haber orani hedefi (geri kalan ic/Turkiye). Kullanici: cogu dis haber olsun.
+FOREIGN_RATIO = 0.75
+
+
 def select_batch() -> list:
-    """Bu calistirmada islenecek senaryo ID'lerini dondurur."""
+    """Bu calistirmada islenecek senaryo ID'lerini dondurur.
+    ~%75 dis (dunya), ~%25 ic (Turkiye) haber dengesiyle, eskiden yeniye."""
     published = load_published()
-    candidates = []
+    foreign, domestic = [], []
 
     for path in glob.glob(os.path.join(SCRIPTS_DIR, "*.json")):
         script_id = os.path.splitext(os.path.basename(path))[0]
@@ -56,14 +61,28 @@ def select_batch() -> list:
                 data = json.load(fh)
         except (json.JSONDecodeError, ValueError):
             continue
-        # created_at yoksa cok eski kabul edip basa koyalim
-        candidates.append((data.get("created_at", ""), script_id))
+        item = (data.get("created_at", ""), script_id)
+        if data.get("region", "dis") == "ic":
+            domestic.append(item)
+        else:
+            foreign.append(item)
 
-    # En eskiden yeniye sirala, ilk MAX_PER_RUN tanesini al
-    candidates.sort(key=lambda x: x[0])
-    selected = [script_id for _, script_id in candidates[:MAX_PER_RUN]]
+    foreign.sort(key=lambda x: x[0])
+    domestic.sort(key=lambda x: x[0])
+
+    n_foreign = round(MAX_PER_RUN * FOREIGN_RATIO)
+    n_domestic = MAX_PER_RUN - n_foreign
+    picked = foreign[:n_foreign] + domestic[:n_domestic]
+    # Eksik kalirsa diger gruptan tamamla
+    if len(picked) < MAX_PER_RUN:
+        remaining = foreign[n_foreign:] + domestic[n_domestic:]
+        remaining.sort(key=lambda x: x[0])
+        picked += remaining[:MAX_PER_RUN - len(picked)]
+
+    selected = [sid for _, sid in picked]
+    total = len(foreign) + len(domestic)
     print(f"Bu calistirmada {len(selected)} senaryo islenecek "
-          f"(toplam bekleyen: {len(candidates)}).")
+          f"(dis havuz: {len(foreign)}, ic havuz: {len(domestic)}, toplam: {total}).")
     return selected
 
 
