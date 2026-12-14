@@ -52,7 +52,18 @@ BLOCKLIST = [
 ]
 
 
+_EN_STOPWORDS = [" the ", " with ", " and ", " is ", " of ", " a ", " to ",
+                 " for ", " has ", " who ", " will ", " from ", " says "]
+
+
+def is_english(title: str) -> bool:
+    x = f" {title.lower()} "
+    return sum(1 for w in _EN_STOPWORDS if w in x) >= 2
+
+
 def is_relevant(title: str, summary: str) -> bool:
+    if is_english(title):
+        return False  # Turkce kanal: Ingilizce basligi atla
     text = f"{title} {summary}".lower()
     return not any(bad in text for bad in BLOCKLIST)
 
