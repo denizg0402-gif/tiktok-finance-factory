@@ -91,11 +91,12 @@ def _clean_word(w: str) -> str:
 
 
 YELLOW = "&H0000FFFF"   # ASS BGR: sari
+RED = "&H003B30FF"      # ASS BGR: kirmizi (haber kirmizisi)
+INTRO = 2.2            # saniye - haber girisi
+OUTRO = 2.8            # saniye - kapanis ekrani
 
 
 def _header() -> str:
-    # Cap: sari yazi + SIYAH KUTU (BorderStyle=3), konusulan kelime vurgulu.
-    # Badge: ust konu basligi. CTA: bitis karti.
     return (
         "[Script Info]\n"
         "ScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\n\n"
@@ -104,15 +105,21 @@ def _header() -> str:
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding\n"
-        # Altyazi: sari yazi, siyah opak kutu (BorderStyle=3, OutlineColour=siyah)
+        # Altyazi: sari yazi, siyah opak kutu
         f"Style: Cap,Poppins,82,{YELLOW},&H00FFFFFF,&H00000000,&H00000000,"
         "-1,0,0,0,100,100,0,0,3,6,0,5,110,110,0,1\n"
         # Konu basligi: ust, beyaz, kutulu
         "Style: Badge,Poppins,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,"
         "-1,0,0,0,100,100,0,0,3,6,0,8,70,70,240,1\n"
-        # CTA: alt-orta, sari kutulu
-        f"Style: CTA,Poppins,72,{YELLOW},{YELLOW},&H00000000,&HAA000000,"
-        "-1,0,0,0,100,100,0,0,3,10,2,2,80,80,330,1\n\n"
+        # Intro: buyuk kanal adi (orta)
+        "Style: IntroName,Poppins,86,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,"
+        "-1,0,0,0,100,100,0,0,1,4,2,5,80,80,0,1\n"
+        # Intro/Outro kirmizi etiket
+        f"Style: Tag,Poppins,58,&H00FFFFFF,&H00FFFFFF,{RED},{RED},"
+        "-1,0,0,0,100,100,0,0,3,16,0,5,80,80,0,1\n"
+        # Outro CTA satirlari (kirmizi kutu)
+        f"Style: Outro,Poppins,60,&H00FFFFFF,&H00FFFFFF,{RED},{RED},"
+        "-1,0,0,0,100,100,0,0,3,14,0,5,80,80,0,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
         "Effect, Text\n"
@@ -152,23 +159,41 @@ def _text_lines(script_text, duration):
             for k, g in enumerate(groups)]
 
 
-def build_ass(words, script_text, duration, title, handle, out_path):
-    lines = _karaoke_lines(words, duration) if words else _text_lines(script_text, duration)
+def build_ass(words, script_text, narr_dur, title, handle, out_path, red_tag="GÜNDEM"):
+    """Yapi: [INTRO] + [anlatim] + [OUTRO]. Altyazi/baslik INTRO kadar otelenir."""
+    lines = _karaoke_lines(words, narr_dur) if words else _text_lines(script_text, narr_dur)
     badge = _ass_escape(title)
     if len(badge) > 70:
         badge = badge[:70].rsplit(" ", 1)[0] + "…"
-    cta_text = "TAKİP ET\\N" + handle
-    cta_start = max(0.0, duration - 2.3)
+    total = INTRO + narr_dur + OUTRO
+    narr_start = INTRO
+    narr_end = INTRO + narr_dur
+
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write(_header())
-        # ust konu basligi tum video boyunca
-        fh.write("Dialogue: 0,%s,%s,Badge,,0,0,0,,%s\n" % (_at(0), _at(duration), badge))
-        # altyazilar
+
+        # --- GIRIS (intro) ---
+        fh.write("Dialogue: 3,%s,%s,Tag,,0,0,0,,{\\fad(150,150)}SON DAKİKA\n"
+                 % (_at(0.1), _at(INTRO - 0.1)))
+        fh.write("Dialogue: 3,%s,%s,IntroName,,0,0,0,,{\\fad(200,150)\\pos(540,1080)}%s\n"
+                 % (_at(0.2), _at(INTRO), handle))
+
+        # --- konu basligi (anlatim boyunca) ---
+        fh.write("Dialogue: 0,%s,%s,Badge,,0,0,0,,%s\n"
+                 % (_at(narr_start), _at(narr_end), badge))
+        # --- altyazilar (INTRO kadar otelenmis) ---
         for st, en, tx in lines:
-            fh.write("Dialogue: 1,%s,%s,Cap,,0,0,0,,%s\n" % (_at(st), _at(en), tx))
-        # bitis CTA
-        fh.write("Dialogue: 2,%s,%s,CTA,,0,0,0,,{\\fad(200,0)}%s\n"
-                 % (_at(cta_start), _at(duration), cta_text))
+            fh.write("Dialogue: 1,%s,%s,Cap,,0,0,0,,%s\n"
+                     % (_at(st + narr_start), _at(en + narr_start), tx))
+
+        # --- KAPANIS (outro ekrani) ---
+        oc = narr_end
+        fh.write("Dialogue: 3,%s,%s,IntroName,,0,0,0,,{\\fad(250,0)\\pos(540,780)}%s\n"
+                 % (_at(oc), _at(total), handle))
+        fh.write("Dialogue: 3,%s,%s,Outro,,0,0,0,,{\\fad(300,0)\\pos(540,980)}TAKİP ET\n"
+                 % (_at(oc + 0.15), _at(total)))
+        fh.write("Dialogue: 3,%s,%s,Outro,,0,0,0,,{\\fad(400,0)\\pos(540,1120)}BEĞEN  •  YORUM YAP\n"
+                 % (_at(oc + 0.3), _at(total)))
 
 
 TRANSITIONS = ["fade", "slideup", "slideleft", "wipeup", "circleopen",
@@ -212,39 +237,51 @@ def _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd, is_broll=False):
     return ";".join(parts)
 
 
-def _overlay_filter(duration, ass_abspath, handle, red_tag):
+def _overlay_filter(total, intro, narr_end, ass_abspath, handle, red_tag):
+    # Intro ve outro sirasinda ekrani karart (kartlar one ciksin, haber girisi/kapanisi)
     return (
-        f"[bg]drawbox=x=0:y=0:w='iw*t/{duration}':h=12:color=0xFF3B30@0.95:t=fill[pb];"
-        f"[pb]drawbox=x=0:y=ih-150:w=iw:h=76:color=black@0.45:t=fill[tk];"
+        f"[bg]drawbox=x=0:y=0:w=iw:h=ih:color=black@0.62:t=fill:"
+        f"enable='lt(t,{intro})'[d1];"
+        f"[d1]drawbox=x=0:y=0:w=iw:h=ih:color=black@0.62:t=fill:"
+        f"enable='gt(t,{narr_end})'[d2];"
+        # ilerleme cubugu (tum video)
+        f"[d2]drawbox=x=0:y=0:w='iw*t/{total}':h=12:color=0xFF3B30@0.95:t=fill[pb];"
+        # alt ticker seridi (anlatim boyunca)
+        f"[pb]drawbox=x=0:y=ih-150:w=iw:h=76:color=black@0.45:t=fill:"
+        f"enable='between(t,{intro},{narr_end})'[tk];"
         f"[tk]drawtext=fontfile={FONT_FILE}:text='{TICKER}':fontsize=34:"
-        f"fontcolor=white:y=h-128:x='w-mod(t*170\\,36000)'[tk2];"
-        # kose logosu
+        f"fontcolor=white:y=h-128:x='w-mod(t*170\\,36000)':"
+        f"enable='between(t,{intro},{narr_end})'[tk2];"
+        # kose logosu (tum video)
         f"[tk2]drawtext=fontfile={FONT_FILE}:text='{handle}':fontsize=36:"
-        f"fontcolor=white@0.85:x=44:y=66:box=1:boxcolor=black@0.30:boxborderw=12[wm];"
-        # kirmizi haber kategori etiketi (haber kanali gorunumu)
+        f"fontcolor=white@0.85:x=44:y=66:box=1:boxcolor=black@0.30:boxborderw=12:"
+        f"enable='between(t,{intro},{narr_end})'[wm];"
+        # kirmizi kategori etiketi (anlatim boyunca)
         f"[wm]drawtext=fontfile={FONT_FILE}:text='{red_tag}':fontsize=42:"
-        f"fontcolor=white:x=44:y=130:box=1:boxcolor=0xFF3B30:boxborderw=16[rt];"
-        f"[rt]fade=t=in:st=0:d=0.4,fade=t=out:st={duration-0.4}:d=0.4,"
-        f"format=yuv420p[fx];"
+        f"fontcolor=white:x=44:y=130:box=1:boxcolor=0xFF3B30:boxborderw=16:"
+        f"enable='between(t,{intro},{narr_end})'[rt];"
+        f"[rt]format=yuv420p[fx];"
         f"[fx]subtitles={ass_abspath}:fontsdir={FONTS_DIR}[v]"
     )
 
 
-def _audio_filter(duration, has_music):
-    # Sesi dolgunlastir: dusuk-orta sicaklik (180Hz) + varlik/presence (3kHz)
-    # + kompresyon (tokluk/puls) + daha yuksek loudnorm.
+def _audio_filter(total, intro, has_music):
+    # Ses INTRO kadar geciktirilir (giris muzikle acilsin). Voice: sicaklik+presence
+    # +kompresyon+loudnorm. Muzik tum video boyunca dusuk, giris/kapanista hafif belirgin.
+    ims = int(intro * 1000)
     voice_fx = (
+        f"adelay={ims}:all=1,"
         "loudnorm=I=-13:TP=-1.0:LRA=10,"
         "equalizer=f=180:t=q:w=1:g=3,equalizer=f=3000:t=q:w=2:g=3,"
         "acompressor=threshold=-18dB:ratio=3:attack=5:release=120,"
-        "aresample=44100"
+        "apad,aresample=44100"
     )
     if has_music:
         return (
             f"[1:a]{voice_fx}[voice];"
-            f"[2:a]highpass=f=160,volume=0.06,afade=t=in:st=0:d=1.5,"
-            f"afade=t=out:st={duration-1.8}:d=1.8[bed];"
-            "[voice][bed]amix=inputs=2:duration=first:dropout_transition=0:weights=1 0.5,"
+            f"[2:a]highpass=f=150,volume=0.09,afade=t=in:st=0:d=1.2,"
+            f"afade=t=out:st={total-2.0}:d=2.0[bed];"
+            "[voice][bed]amix=inputs=2:duration=longest:dropout_transition=0:weights=1 0.6,"
             "aresample=44100[a]"
         )
     return f"[1:a]{voice_fx}[a]"
@@ -253,12 +290,14 @@ def _audio_filter(duration, has_music):
 def render_one(script_id, script_text, audio_path, words, title, out_path,
                red_tag="GÜNDEM"):
     os.makedirs(TMP_DIR, exist_ok=True)
-    duration = get_duration(audio_path)
+    narr = get_duration(audio_path)          # anlatim suresi
+    total = INTRO + narr + OUTRO             # intro + anlatim + outro
+    narr_end = INTRO + narr
     handle = get_handle()
     rnd = random.Random(script_id)  # her videoya ozgu ama sabit cesitlilik
 
     ass_path = os.path.join(TMP_DIR, f"{script_id}.ass")
-    build_ass(words, script_text, duration, title, handle, ass_path)
+    build_ass(words, script_text, narr, title, handle, ass_path, red_tag)
 
     # Kaynak: bu videoya ozel (konuya eslesen) b-roll varsa onu, yoksa uretilmis
     broll = _broll_clips(script_id)
@@ -266,10 +305,10 @@ def render_one(script_id, script_text, audio_path, words, title, out_path,
     sources = broll if use_broll else _bg_variants()
 
     xfade_d = 0.7
-    # Daha cok sahne = daha cok gorsel degisim (her ~6 sn'de yeni sahne)
-    n_scenes = max(1, min(6, round(duration / 6)))
+    # Daha cok sahne = daha cok gorsel degisim (her ~6 sn'de yeni sahne, tum video)
+    n_scenes = max(1, min(6, round(total / 6)))
     n_scenes = min(n_scenes, max(1, len(sources)))
-    scene_len = round((duration + xfade_d * (n_scenes - 1)) / n_scenes, 3)
+    scene_len = round((total + xfade_d * (n_scenes - 1)) / n_scenes, 3)
 
     # Sahneler icin kaynaklari karistir (her video farkli sira/gorsel)
     order = sources[:]
@@ -280,9 +319,9 @@ def render_one(script_id, script_text, audio_path, words, title, out_path,
     music = rnd.choice(tracks) if tracks else None
 
     bg_filter = _scene_bg_filter(n_scenes, scene_len, xfade_d, rnd, is_broll=use_broll)
-    overlay = _overlay_filter(duration, os.path.abspath(ass_path), handle, red_tag)
-    af = _audio_filter(duration, music is not None)
-    filter_complex = bg_filter + ";" + overlay + ";" + af
+    overlay = _overlay_filter(total, INTRO, narr_end, os.path.abspath(ass_path),
+                              handle, red_tag)
+    af = _audio_filter(total, INTRO, music is not None)
 
     cmd = ["ffmpeg", "-y"]
     for sc in scenes:
@@ -298,7 +337,7 @@ def render_one(script_id, script_text, audio_path, words, title, out_path,
         "-map", "[v]", "-map", "[a]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
-        "-t", str(duration), os.path.abspath(out_path),
+        "-t", str(total), os.path.abspath(out_path),
     ]
     subprocess.run(cmd, check=True)
 
