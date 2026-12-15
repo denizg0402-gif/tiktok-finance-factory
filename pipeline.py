@@ -20,6 +20,7 @@ import analyze_tiktok
 import batch
 import upload_tiktok
 import fetch_broll
+import qa_check
 
 
 def main():
@@ -41,24 +42,30 @@ def main():
     print("== Konuya ozel gercek goruntu (b-roll) indiriliyor (anahtar varsa) ==")
     try:
         fetch_broll.run(selected)
+        qa_check.check_broll(selected)
     except Exception as exc:  # noqa: BLE001
         print(f"[uyari] b-roll indirme basarisiz, uretilmis arka plana dusulecek: {exc}")
 
-    print("== 4/8 Seslendirme yapiliyor ==")
+    print("== 4/9 Seslendirme yapiliyor ==")
     tts.run(selected)
 
-    print("== 5/8 Videolar renderlaniyor ==")
+    print("== 5/9 Videolar renderlaniyor ==")
     render_video.run(selected)
 
-    print("== 6/8 Baslik/hashtag listesi hazirlaniyor ==")
+    print("== 6/9 Kalite denetimi (bozuk/uyumsuz videolar eleniyor) ==")
+    try:
+        published_now = qa_check.run(selected)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[uyari] QA adimi basarisiz, uretilen tum videolarla devam: {exc}")
+        published_now = [sid for sid in selected
+                         if os.path.exists(os.path.join(render_video.VIDEOS_DIR,
+                                                        f"{sid}.mp4"))]
+
+    print("== 7/9 Baslik/hashtag listesi hazirlaniyor ==")
     notify.run()
 
-    print("== 7/8 Yayinlanan videolar isaretleniyor ==")
-    # Yalnizca gercekten video dosyasi olusanlari published say.
-    published_now = []
-    for sid in selected:
-        if os.path.exists(os.path.join(render_video.VIDEOS_DIR, f"{sid}.mp4")):
-            published_now.append(sid)
+    print("== 8/9 Yayinlanan videolar isaretleniyor ==")
+    # Yalnizca QA'yi gecen (saglam) videolar published sayilir.
     batch.mark_published(published_now)
     print(f"{len(published_now)} video published olarak isaretlendi.")
 
@@ -68,7 +75,7 @@ def main():
     except Exception as exc:  # noqa: BLE001
         print(f"[uyari] TikTok yukleme adimi basarisiz, pipeline etkilenmedi: {exc}")
 
-    print("== 8/8 Kanal/rakip analizi (opsiyonel) ==")
+    print("== 9/9 Kanal/rakip analizi (opsiyonel) ==")
     try:
         analyze_tiktok.run()
     except Exception as exc:  # noqa: BLE001

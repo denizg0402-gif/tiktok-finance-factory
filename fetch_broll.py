@@ -58,8 +58,15 @@ TOPIC_MAP = [
      ["car traffic highway", "automobile factory", "electric car charging", "car production line", "cars dealership", "highway night timelapse"]),
     (("yapay zeka", "teknoloji", "yazılım", "veri", "robot", "çip", "telefon", "internet"),
      ["data center servers", "technology ai screen", "robot arm factory", "circuit board macro", "coding screen", "smartphone technology"]),
-    (("tarım", "gıda", "market", "buğday", "sebze", "meyve", "hasat"),
-     ["supermarket shopping", "farm field harvest", "wheat field", "grocery store", "agriculture tractor", "fresh produce market"]),
+    (("tarım", "gıda", "market", "buğday", "sebze", "meyve", "hasat", "çiftçi",
+      "turşu", "zeytin", "peynir", "süt", "tavuk", "yumurta", "ekmek", "çay",
+      "kahve", "fındık", "şeker", "soğan", "patates", "domates", "balık", "et ",
+      "kırmızı et", "gıda fiyat", "manav", "bakliyat", "zeytinyağı"),
+     ["supermarket shopping", "farm field harvest", "grocery store shelves", "fresh produce market", "agriculture tractor", "food market vegetables", "wheat field", "greenhouse vegetables"]),
+    (("okul", "öğrenci", "eğitim", "üniversite", "sınav", "öğretmen", "yks", "lgs"),
+     ["school classroom", "students studying", "university campus", "exam hall", "library books", "graduation ceremony"]),
+    (("hava durumu", "sıcaklık", "kar yağış", "soğuk hava", "meteoroloji", "kış", "yaz sıcak"),
+     ["weather clouds sky", "snow falling city", "rain street", "sunny sky timelapse", "winter snow", "storm weather"]),
     (("turizm", "tatil", "havaliman", "uçuş", "otel", "seyahat"),
      ["airport airplane", "tourists city travel", "hotel resort", "airplane takeoff", "beach resort aerial", "airport terminal"]),
     (("deprem", "afet", "sel baskın", "su baskın", "yangın", "fırtına"),
@@ -94,17 +101,40 @@ def _keys():
     return px, pb
 
 
-def queries_for(title: str, rnd=None):
-    t = title.lower()
-    out = []
-    for keys, qs in TOPIC_MAP:
-        if any(k in t for k in keys):
-            out.extend(qs)
-    if not out:
+def _norm(s: str) -> str:
+    """Turkce guvenli kucultme: İ->i, I->ı, birlesik nokta temizligi."""
+    return (s.replace("İ", "i").replace("I", "ı").lower()
+            .replace("̇", ""))
+
+
+def queries_for(title: str, body: str = "", rnd=None):
+    """Baslik(agirlikli) + metni tarar, HER konuyu eslesme sayisina gore PUANLAR
+    ve en iyi eslesen konunun gorsellerini dondurur. Boylece konu disina cikmaz
+    (ornegin tursu haberine gokdelen gelmez). Donus: (sorgular, konu_etiketi)."""
+    t = _norm(title)
+    b = _norm(body)
+    best = None  # (skor, index)
+    for idx, (keys, _qs) in enumerate(TOPIC_MAP):
+        score = 0
+        for k in keys:
+            k = k.strip()
+            if not k:
+                continue
+            if k in t:
+                score += 2          # baslikta gecmesi daha degerli
+            elif k in b:
+                score += 1
+        if score > 0 and (best is None or score > best[0]):
+            best = (score, idx)
+    if best is not None:
+        out = list(TOPIC_MAP[best[1]][1])
+        label = "+".join(k for k in TOPIC_MAP[best[1]][0][:1])
+    else:
         out = GENERIC[:]
+        label = "GENERIC"
     if rnd is not None:
         rnd.shuffle(out)
-    return out
+    return out, label
 
 
 def _download(url, path):
@@ -172,11 +202,11 @@ def _pixabay_links(query, pb_key, rnd):
         return []
 
 
-def fetch_for_video(vid, title, px_key, pb_key):
+def fetch_for_video(vid, title, px_key, pb_key, body=""):
     out_dir = os.path.join(BROLL_DIR, vid)
     os.makedirs(out_dir, exist_ok=True)
     rnd = random.Random(vid + "v2")  # videoya ozgu rastgelelik
-    qs = queries_for(title, rnd)
+    qs, label = queries_for(title, body, rnd)
     got = 0
     qi = 0
     while got < CLIPS_PER_VIDEO and qi < len(qs) * 2:
@@ -198,8 +228,9 @@ def fetch_for_video(vid, title, px_key, pb_key):
                     got += 1
             except Exception as exc:  # noqa: BLE001
                 print(f"[uyari] indirilemedi: {exc}")
-    print(f"  {vid}: {got} klip ({', '.join(qs[:2])})")
-    return got
+    flag = "  [!! KONU ESLESMEDI -> genel gorsel]" if label == "GENERIC" else ""
+    print(f"  {vid}: {got} klip | konu={label} ({', '.join(qs[:2])}){flag}")
+    return got, label
 
 
 def run(ids=None):
@@ -218,14 +249,19 @@ def run(ids=None):
                for p in glob.glob(os.path.join(SCRIPTS_DIR, "*.json"))]
 
     print(f"{len(ids)} video icin konuya ozel gorsel indiriliyor...")
+    generic_count = 0
     for vid in ids:
         sp = os.path.join(SCRIPTS_DIR, f"{vid}.json")
         if not os.path.exists(sp):
             continue
         with open(sp, "r", encoding="utf-8") as fh:
-            title = json.load(fh).get("title", "")
-        fetch_for_video(vid, title, px_key, pb_key)
-    print("b-roll indirme tamam.")
+            data = json.load(fh)
+        title = data.get("title", "")
+        body = data.get("script", "")
+        _, label = fetch_for_video(vid, title, px_key, pb_key, body)
+        if label == "GENERIC":
+            generic_count += 1
+    print(f"b-roll indirme tamam. (konu eslesmeyen: {generic_count}/{len(ids)})")
 
 
 if __name__ == "__main__":

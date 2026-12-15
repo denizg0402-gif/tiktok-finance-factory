@@ -92,8 +92,8 @@ def _clean_word(w: str) -> str:
 
 YELLOW = "&H0000FFFF"   # ASS BGR: sari
 RED = "&H003B30FF"      # ASS BGR: kirmizi (haber kirmizisi)
-INTRO = 2.2            # saniye - haber girisi
-OUTRO = 2.8            # saniye - kapanis ekrani
+INTRO = 1.6            # saniye - haber girisi (kisa: ilk saniye hook olsun)
+OUTRO = 2.6            # saniye - kapanis ekrani (CTA)
 
 
 def _header() -> str:
@@ -105,15 +105,19 @@ def _header() -> str:
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding\n"
-        # Altyazi: sari yazi, siyah opak kutu
-        f"Style: Cap,Poppins,82,{YELLOW},&H00FFFFFF,&H00000000,&H00000000,"
-        "-1,0,0,0,100,100,0,0,3,6,0,5,110,110,0,1\n"
+        # Altyazi: sari yazi, siyah opak kutu - ALT UCLUKTE (Alignment 2, MarginV
+        # buyuk) + daha buyuk + golge => cok daha carpici/goze batar
+        f"Style: Cap,Poppins,88,{YELLOW},&H00FFFFFF,&H00000000,&H00000000,"
+        "-1,0,0,0,100,100,0.5,0,3,8,2,2,100,100,470,1\n"
         # Konu basligi: ust, beyaz, kutulu
         "Style: Badge,Poppins,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,"
         "-1,0,0,0,100,100,0,0,3,6,0,8,70,70,240,1\n"
         # Intro: buyuk kanal adi (orta)
         "Style: IntroName,Poppins,86,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,"
         "-1,0,0,0,100,100,0,0,1,4,2,5,80,80,0,1\n"
+        # Intro manseti (hook) - ortada, sarili okunur, uzunsa alt satira kayar
+        "Style: IntroHead,Poppins,70,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,"
+        "-1,0,0,0,100,100,0,0,1,5,2,5,120,120,0,1\n"
         # Intro/Outro kirmizi etiket
         f"Style: Tag,Poppins,58,&H00FFFFFF,&H00FFFFFF,{RED},{RED},"
         "-1,0,0,0,100,100,0,0,3,16,0,5,80,80,0,1\n"
@@ -172,19 +176,23 @@ def build_ass(words, script_text, narr_dur, title, handle, out_path, red_tag="G�
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write(_header())
 
-        # --- GIRIS (intro) ---
-        fh.write("Dialogue: 3,%s,%s,Tag,,0,0,0,,{\\fad(150,150)}SON DAKİKA\n"
-                 % (_at(0.1), _at(INTRO - 0.1)))
-        fh.write("Dialogue: 3,%s,%s,IntroName,,0,0,0,,{\\fad(200,150)\\pos(540,1080)}%s\n"
-                 % (_at(0.2), _at(INTRO), handle))
+        # --- GIRIS (intro): ilk saniye MANSETI (hook) gosterir -> izleyici
+        #     daha ilk anda konuyu gorur, kaydirmaz ---
+        fh.write("Dialogue: 3,%s,%s,Tag,,0,0,0,,{\\fad(120,100)\\pos(540,560)}SON DAKİKA\n"
+                 % (_at(0.08), _at(INTRO - 0.05)))
+        fh.write("Dialogue: 3,%s,%s,IntroHead,,0,0,0,,{\\fad(160,100)\\pos(540,920)}%s\n"
+                 % (_at(0.12), _at(INTRO), badge))
+        fh.write("Dialogue: 3,%s,%s,IntroName,,0,0,0,,{\\fad(220,100)\\fscx70\\fscy70\\pos(540,1230)}%s\n"
+                 % (_at(0.25), _at(INTRO), handle))
 
         # --- konu basligi (anlatim boyunca) ---
         fh.write("Dialogue: 0,%s,%s,Badge,,0,0,0,,%s\n"
                  % (_at(narr_start), _at(narr_end), badge))
-        # --- altyazilar (INTRO kadar otelenmis) ---
+        # --- altyazilar (INTRO kadar otelenmis) + her satirda POP animasyonu ---
+        pop = "{\\fad(60,0)\\t(0,110,\\fscx107\\fscy107)\\t(110,210,\\fscx100\\fscy100)}"
         for st, en, tx in lines:
-            fh.write("Dialogue: 1,%s,%s,Cap,,0,0,0,,%s\n"
-                     % (_at(st + narr_start), _at(en + narr_start), tx))
+            fh.write("Dialogue: 1,%s,%s,Cap,,0,0,0,,%s%s\n"
+                     % (_at(st + narr_start), _at(en + narr_start), pop, tx))
 
         # --- KAPANIS (outro ekrani) ---
         oc = narr_end
