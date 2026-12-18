@@ -1,46 +1,76 @@
-# TikTok Otomatik Yükleme Kurulumu
+# TikTok Otomatik Yükleme — Kurulum
 
-## Önce dürüst gerçek
+Bu otomasyon videoları üretip TikTok'a **kendisi** yükleyebilir. Ama bir
+gerçeği baştan bilmen gerekiyor (TikTok'un kuralı, bizim değil):
 
-TikTok, normal hesaplara "sunucudan tek tıkla herkese açık paylaş" imkânı
-**vermez**. İki seçenek var:
+## Önemli gerçek: public otomatik paylaşım "onay" ister
+TikTok'un resmi API'sinde bir uygulama, **TikTok tarafından denetlenip
+onaylanana kadar** videoları zorla **gizli (SELF_ONLY)** paylaşır. Yani onay
+olmadan "tam otomatik + herkese açık" paylaşım TikTok tarafından engellenir.
 
-1. **Taslak modu (INBOX)** — Otomasyon videoyu doğrudan TikTok uygulamanın
-   bildirim/taslak kısmına atar; sen uygulamayı açıp **tek dokunuşla** paylaşırsın.
-   Başlık/hashtag hazır gelir. Onay gerektirmez, hemen kullanılabilir.
-2. **Doğrudan paylaşım (DIRECT POST)** — Sunucu doğrudan herkese açık paylaşır.
-   Yalnızca TikTok senin geliştirici uygulamanı **denetleyip onayladığında** çalışır
-   (iş hesabı, gizlilik politikası linki, uygulama incelemesi gerekir).
+Bu yüzden iki yol var:
 
-Bu proje ikisini de destekler; varsayılan **taslak modu**dur (en gerçekçi, güvenli).
+| Yol | Ne yapar | Senin işin | Public mi? |
+|-----|----------|-----------|-----------|
+| **INBOX (varsayılan)** | Video TikTok "bildirimler/taslaklar"a düşer | Uygulamada **tek dokunuş** "Paylaş" | ✅ Evet |
+| **DIRECT POST** | Doğrudan paylaşır, sıfır dokunuş | Hiçbir şey | ✅ ama **önce onay** şart |
 
-> Not: Botla/tarayıcıyla gizli otomatik yükleme bilerek yapılmadı — TikTok
-> kurallarını ihlal eder ve hesabın kalıcı kapanmasına yol açar.
+- **Şimdi:** INBOX modu. Artık video indirip yüklemiyorsun; sadece TikTok
+  bildiriminden tek dokunuşla paylaşıyorsun. Açıklama + hashtag hazır geliyor.
+- **Onaydan sonra:** `TIKTOK_DIRECT_POST=true` yaparsın, sıfır dokunuş, %100 otomatik.
 
-## Adımlar (bir kez, ~15 dakika — bilgisayar/telefon tarayıcısı gerekir)
+> Not: Tarayıcı/çerez botuyla gizlice yükleme yapmıyoruz — TikTok kurallarına
+> aykırı ve hesabı kalıcı kapattırır. Kalıcı bir kanal için doğru yol bu.
 
-1. **developers.tiktok.com** adresine git, TikTok hesabınla giriş yap.
-2. "Manage apps" → yeni bir uygulama oluştur.
-3. **Content Posting API**'yi uygulamana ekle (ürün olarak etkinleştir).
-4. Uygulamanın **Client Key** ve **Client Secret** değerlerini not al.
-5. OAuth yetkilendirmesi yapıp bir **refresh_token** al. (Kapsam/scope:
-   `video.upload` taslak için; `video.publish` doğrudan paylaşım için.)
-   - Yetkilendirme sırasında TikTok hesabınla izin verirsin; dönen koddan
-     access + refresh token üretilir. refresh_token uzun ömürlüdür.
-6. Bu üç değeri GitHub repo'da **Settings → Secrets and variables → Actions →
-   New repository secret** olarak ekle:
-   - `TIKTOK_CLIENT_KEY`
-   - `TIKTOK_CLIENT_SECRET`
-   - `TIKTOK_REFRESH_TOKEN`
-   - (Onaylı uygulaman varsa doğrudan paylaşım için ayrıca `TIKTOK_DIRECT_POST` = `true`)
+---
 
-Bu secret'lar eklendiği anda otomasyon her çalıştığında videoları otomatik
-olarak TikTok'a (taslak veya doğrudan) gönderir. Secret yoksa bu adım sessizce
-atlanır, video üretimi normal devam eder ve videoları yine Releases'ten
-indirebilirsin.
+## Adım 1 — TikTok Developer uygulaması
+1. https://developers.tiktok.com → giriş yap → **Manage apps** → uygulama oluştur.
+2. Uygulamaya **Content Posting API**'yi ekle.
+3. **Scopes (izinler):** `video.upload` (onaydan sonra ayrıca `video.publish`).
+4. Bir **Redirect URI** ekle, örn: `https://example.com/callback/`
+5. **Client key** ve **Client secret**'i not al.
 
-## Telefon numarası yok, şimdi yapamıyorum dersen
+## Adım 2 — İlk refresh token'ı al (tek sefer)
+Bilgisayarda/tablette Python ile:
+```
+pip install requests
+python tiktok_auth.py --client-key XXX --client-secret YYY --redirect-uri https://example.com/callback/
+```
+Çıkan bağlantıyı aç, izin ver, yönlendirilen adresi yapıştır. Script sana
+`TIKTOK_REFRESH_TOKEN` verir.
 
-Sorun değil — secret'ları eklemeden de sistem tam çalışır: videolar Releases'te
-hazır, indirip elle yüklersin. Kimlik bilgilerini sonra eklediğinde otomatik
-yükleme kendiliğinden devreye girer, kodda değişiklik gerekmez.
+## Adım 3 — GitHub Secrets
+Repo → **Settings → Secrets and variables → Actions → New repository secret**:
+- `TIKTOK_CLIENT_KEY`
+- `TIKTOK_CLIENT_SECRET`
+- `TIKTOK_REFRESH_TOKEN`
+
+Bu kadar. Her sabah otomasyon 5 videoyu TikTok inbox'ına atar; sen tek
+dokunuşla paylaşırsın.
+
+## Adım 4 — Otomasyonun kendi kendine çalışması (rotasyon)
+TikTok her yenilemede **yeni** bir refresh token verir ve eskisini geçersiz
+kılar. Otomasyonun aylarca kendi kendine çalışması için yeni token'ı secret'a
+geri yazması gerekir. Bunun için bir **GitHub Personal Access Token** ekle:
+1. GitHub → Settings → Developer settings → **Fine-grained tokens** → yeni token.
+2. Sadece bu repoya, **Secrets: Read and write** izni ver.
+3. Repo secret olarak **`GH_PAT`** = o token.
+
+`GH_PAT` yoksa: ilk gün çalışır, ama yenilenen token kaydedilemezse bir sonraki
+gün tekrar OAuth gerekebilir. O yüzden `GH_PAT` önerilir.
+
+## Adım 5 (onaydan sonra) — Tam otomatik public
+TikTok uygulamanı denetleyip onayladığında iki secret daha ekle:
+- `TIKTOK_DIRECT_POST` = `true`
+- `TIKTOK_PRIVACY` = `PUBLIC_TO_EVERYONE`
+
+Artık sıfır dokunuş: her gün 5 video otomatik, herkese açık paylaşılır.
+
+---
+
+### Sık hatalar
+- `unaudited_client_can_only_post_to_private_accounts`: uygulama henüz onaysız.
+  INBOX modunda kal ya da onay başvurusu yap.
+- Token yenilenemiyor: refresh token süresi dolmuş (365 gün) veya iptal olmuş →
+  Adım 2'yi tekrar yap.

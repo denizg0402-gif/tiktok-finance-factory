@@ -130,6 +130,11 @@ def _header() -> str:
     )
 
 
+def tr_upper(s):
+    """Turkce-guvenli buyuk harf (i->İ, ı->I). Altyazi daha vurucu/haber gibi."""
+    return s.replace("i", "İ").replace("ı", "I").upper()
+
+
 def _karaoke_lines(words, duration):
     """3'erli kelime gruplari, BOSLUKSUZ zamanlama (tam senkron): her satir bir
     sonraki satir baslayana kadar ekranda kalir, konusulan kelime vurgulanir."""
@@ -150,7 +155,7 @@ def _karaoke_lines(words, duration):
             end = grp[-1]["start"] + max(0.3, grp[-1]["dur"])
         end = max(end, start + 0.2)
         kara = "".join("{\\k%d}%s " % (int(round(max(0.05, w["dur"]) * 100)),
-                                       _clean_word(w["w"])) for w in grp).strip()
+                                       tr_upper(_clean_word(w["w"]))) for w in grp).strip()
         out.append((start, end, kara))
     return out
 
@@ -159,7 +164,7 @@ def _text_lines(script_text, duration):
     words = script_text.replace("\n", " ").split()
     groups = [words[i:i + 3] for i in range(0, len(words), 3)] or [["..."]]
     per = duration / len(groups)
-    return [(k * per, (k + 1) * per, _clean_word(" ".join(g)))
+    return [(k * per, (k + 1) * per, tr_upper(_clean_word(" ".join(g))))
             for k, g in enumerate(groups)]
 
 
@@ -268,31 +273,44 @@ def _overlay_filter(total, intro, narr_end, ass_abspath, handle, red_tag):
         f"[wm]drawtext=fontfile={FONT_FILE}:text='{red_tag}':fontsize=42:"
         f"fontcolor=white:x=44:y=130:box=1:boxcolor=0xFF3B30:boxborderw=16:"
         f"enable='between(t,{intro},{narr_end})'[rt];"
-        f"[rt]format=yuv420p[fx];"
+        # hafif keskinlestirme + vignette (kenarlar kararir -> yazi one cikar)
+        f"[rt]unsharp=3:3:0.5:3:3:0.0,vignette=PI/4.6,format=yuv420p[fx];"
         f"[fx]subtitles={ass_abspath}:fontsdir={FONTS_DIR}[v]"
     )
 
 
 def _audio_filter(total, intro, has_music):
-    # Ses INTRO kadar geciktirilir (giris muzikle acilsin). Voice: sicaklik+presence
-    # +kompresyon+loudnorm. Muzik tum video boyunca dusuk, giris/kapanista hafif belirgin.
+    """Profesyonel ses zinciri:
+    - Ses INTRO kadar geciktirilir (giris muzikle acilsin).
+    - Voice: gurultu temizligi (highpass) + sicaklik (180Hz) + netlik/presence
+      (2700Hz) + 'hava' (10kHz high-shelf) + de-ess (6800Hz dip) + kompresyon.
+    - Muzik: SIDECHAIN DUCKING -> konusurken otomatik kisilir, sessizde yukselir
+      (profesyonel haber altyapisi hissi).
+    - Final miks TikTok hedefi -14 LUFS'a normalize edilir.
+    """
     ims = int(intro * 1000)
     voice_fx = (
         f"adelay={ims}:all=1,"
-        "loudnorm=I=-13:TP=-1.0:LRA=10,"
-        "equalizer=f=180:t=q:w=1:g=3,equalizer=f=3000:t=q:w=2:g=3,"
+        "highpass=f=85,"
+        "equalizer=f=180:t=q:w=1:g=2,"       # sicaklik
+        "equalizer=f=2700:t=q:w=2:g=3,"      # presence (netlik/anlasilirlik)
+        "equalizer=f=6800:t=q:w=3:g=-3,"     # de-ess (tiz 's' yumusat)
+        "treble=g=2:f=10000,"                # 'hava'/parlaklik
         "acompressor=threshold=-18dB:ratio=3:attack=5:release=120,"
         "apad,aresample=44100"
     )
     if has_music:
         return (
-            f"[1:a]{voice_fx}[voice];"
-            f"[2:a]highpass=f=150,volume=0.09,afade=t=in:st=0:d=1.2,"
-            f"afade=t=out:st={total-2.0}:d=2.0[bed];"
-            "[voice][bed]amix=inputs=2:duration=longest:dropout_transition=0:weights=1 0.6,"
-            "aresample=44100[a]"
+            f"[1:a]{voice_fx},asplit=2[vmix][vkey];"
+            f"[2:a]highpass=f=150,lowpass=f=12000,volume=0.20,"
+            f"afade=t=in:st=0:d={min(1.2, intro)},afade=t=out:st={total-2.0}:d=2.0[bed];"
+            # muzigi sesin anahtariyla duck et (konusurken dus, sessizde yuksel)
+            f"[bed][vkey]sidechaincompress=threshold=0.03:ratio=8:attack=15:"
+            f"release=320:makeup=2[bedduck];"
+            "[vmix][bedduck]amix=inputs=2:duration=longest:dropout_transition=0:weights=1 1,"
+            "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]"
         )
-    return f"[1:a]{voice_fx}[a]"
+    return f"[1:a]{voice_fx},loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]"
 
 
 def render_one(script_id, script_text, audio_path, words, title, out_path,
@@ -312,16 +330,25 @@ def render_one(script_id, script_text, audio_path, words, title, out_path,
     use_broll = len(broll) >= 1
     sources = broll if use_broll else _bg_variants()
 
-    xfade_d = 0.7
-    # Daha cok sahne = daha cok gorsel degisim (her ~6 sn'de yeni sahne, tum video)
-    n_scenes = max(1, min(6, round(total / 6)))
-    n_scenes = min(n_scenes, max(1, len(sources)))
+    xfade_d = 0.6
+    # Daha cok sahne = daha cok gorsel degisim (her ~4 sn'de yeni sahne). Arastirma:
+    # sik sahne degisimi izlenme/tamamlanma oranini artirir.
+    n_scenes = max(1, min(8, round(total / 4)))
+    # kaynak az ise en fazla 2 kat tekrar kullan (karistirilmis sira -> ard arda ayni gelmez)
+    n_scenes = min(n_scenes, max(1, 2 * len(sources)))
     scene_len = round((total + xfade_d * (n_scenes - 1)) / n_scenes, 3)
 
-    # Sahneler icin kaynaklari karistir (her video farkli sira/gorsel)
+    # Sahneler icin kaynaklari karistir; yetmezse yeniden karistirip ekle
+    # (ard arda ayni klip gelmesin diye her dongude yeni sira)
     order = sources[:]
     rnd.shuffle(order)
-    scenes = [order[i % len(order)] for i in range(n_scenes)]
+    while len(order) < n_scenes:
+        extra = sources[:]
+        rnd.shuffle(extra)
+        if extra and order and extra[0] == order[-1] and len(extra) > 1:
+            extra[0], extra[1] = extra[1], extra[0]
+        order += extra
+    scenes = order[:n_scenes]
 
     tracks = _music_tracks()
     music = rnd.choice(tracks) if tracks else None

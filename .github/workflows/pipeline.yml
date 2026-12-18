@@ -36,6 +36,8 @@ jobs:
           TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
           TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
           TIKTOK_DIRECT_POST: ${{ secrets.TIKTOK_DIRECT_POST }}
+          TIKTOK_PRIVACY: ${{ secrets.TIKTOK_PRIVACY }}
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: python pipeline.py
 
       - name: Video var mi kontrol et
@@ -83,6 +85,16 @@ jobs:
         run: |
           git config user.name "tiktok-finance-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add data/ideas data/scripts data/reports data/published.json data/uploaded.json 2>/dev/null || git add data/ideas data/scripts data/reports data/published.json
-          git diff --cached --quiet || git commit -m "chore: pipeline durumu guncellendi [skip ci]"
-          git push
+          git add data/ideas data/scripts data/reports data/published.json data/uploaded.json data/qa_report.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "degisiklik yok, push atlaniyor"; exit 0
+          fi
+          git commit -m "chore: pipeline durumu guncellendi [skip ci]"
+          # Eszamanli push cakismasina karsi: rebase + 3 denemeli push
+          for i in 1 2 3; do
+            if git push; then echo "push ok"; exit 0; fi
+            echo "push cakisti, rebase edip tekrar deneniyor ($i)..."
+            git fetch origin main && git rebase origin/main || git rebase --abort
+            sleep 3
+          done
+          echo "push basarisiz oldu ama videolar release'de guvende"; exit 0

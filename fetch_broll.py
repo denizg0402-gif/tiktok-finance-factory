@@ -29,7 +29,7 @@ CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 PEXELS_URL = "https://api.pexels.com/videos/search"
 PIXABAY_URL = "https://pixabay.com/api/videos/"
 MAX_BYTES = 22_000_000
-CLIPS_PER_VIDEO = 4          # video ici cesitlilik icin daha cok klip
+CLIPS_PER_VIDEO = 5          # video ici cesitlilik icin daha cok klip
 
 # Turkce anahtar kelime -> Ingilizce stok video sorgulari. Her konu icin COK
 # secenek: videoya gore rastgele secilir, boylece ayni konuda bile farkli gorsel.
