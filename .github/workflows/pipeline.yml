@@ -56,7 +56,7 @@ jobs:
 
       - name: Release olustur (her calistirma kendi benzersiz release'i)
         if: steps.check_videos.outputs.has_videos == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           # Benzersiz etiket (run numarasi) - ayni gun birden fazla calistirmada
           # bile cakisma/kayip olmaz. Baslikta tarih gorunur.
